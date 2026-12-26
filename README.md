@@ -50,3 +50,125 @@ MEDITREE/
 ├── .gitignore
 ├── LICENSE
 └── README.md
+```
+
+---
+
+## 3. Tech Stack
+
+**Frontend**
+- **Framework:** Flutter (Dart)
+- **Platforms:** Android, iOS, Web
+- **Maps/Location:** `flutter_map`, `latlong2`, `geolocator` (OpenStreetMap-based)
+- **Auth & Networking:** `firebase_auth`, `http`, `url_launcher`
+- **Linting:** `flutter_lints`
+
+**Backend & Cloud**
+- **Framework:** FastAPI (Python), Uvicorn
+- **Auth & Database:** Firebase Admin SDK (Firebase Authentication + Cloud Firestore)
+- **AI Assistant:** Google Gemini API (`google-genai`)
+- **Hosting:** Render (auto-deployed from `main`)
+
+---
+
+## 4. API Endpoints
+
+All endpoints require a Firebase ID token (`Authorization: Bearer <token>`):
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` / `PUT` | `/profile` | Fetch or update user medical profile |
+| `POST` / `GET` / `PATCH` | `/appointments` | Book, list, or cancel appointments |
+| `POST` / `GET` / `PATCH` | `/ambulance-requests` | Request, list, or cancel ambulance bookings |
+| `POST` / `GET` / `PATCH` | `/medicine-orders` | Place, list, or cancel pharmacy orders |
+| `GET` | `/reports` | Fetch user medical reports |
+| `GET` / `PATCH` | `/notifications` | Fetch notifications or mark as read |
+| `POST` | `/chat` | 24×7 Emergency AI First-Aid Assistant |
+
+---
+
+## 5. Prerequisites
+
+Install the following before running the project:
+
+- **Flutter SDK** (compatible with Dart SDK `^3.13.3` as defined in `frontend/pubspec.yaml`)
+  - Verify: `flutter --version`
+- **Dart SDK** (bundled with Flutter)
+  - Verify: `dart --version`
+- **Python 3.10+** (for running the FastAPI backend locally)
+  - Verify: `python --version`
+- **Platform toolchain** (as needed): Android Studio / Android SDK, Xcode (macOS, for iOS), Chrome (for web)
+  - Verify setup: `flutter doctor`
+
+---
+
+## 6. Run Locally
+
+### Clone the repository
+
+```bash
+git clone [https://github.com/aritramondal436-blip/MEDITREE.git](https://github.com/aritramondal436-blip/MEDITREE.git)
+cd MEDITREE
+```
+
+### Run the Frontend (Flutter)
+
+```bash
+cd frontend
+flutter pub get
+flutter run
+```
+
+**Run on Web (Chrome):**
+
+```bash
+cd frontend
+flutter run -d chrome
+```
+
+### Run the Backend (FastAPI)
+
+```bash
+cd backend
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
+
+> **Note:** Set `GOOGLE_APPLICATION_CREDENTIALS` and `GEMINI_API_KEY` as environment variables for full functionality, or set `DEMO_MODE=1` to run with in-memory storage without Firebase.
+
+---
+
+## 7. Configuration
+
+- Map/location behavior uses OpenStreetMap services. See [`docs/MAPS_SETUP.md`](docs/MAPS_SETUP.md) for map-related setup and notes.
+- Platform-specific configuration lives under `frontend/android/`, `frontend/ios/`, and `frontend/web/`.
+- Backend secrets (`GEMINI_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`) are managed via Render Environment Variables and are never committed to Git.
+
+---
+
+## 8. Development & Verification
+
+Run these from the `frontend/` directory:
+
+```bash
+# Static analysis
+flutter analyze
+
+# Run tests
+flutter test
+
+# Format code
+dart format .
+```
+
+---
+
+## 9. Documentation
+
+- [docs/MAPS_SETUP.md](docs/MAPS_SETUP.md) — map and location setup notes
+
+---
+
+## 10. License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
