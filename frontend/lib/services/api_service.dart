@@ -186,4 +186,9 @@ class ApiService {
       await markNotificationRead(id.toString());
     }
   }
+
+  static Future<String> sendEmergencyChat(String message) async {
+    final data = await _post('/chat', {'message': message});
+    return (data['reply'] ?? 'No response received.').toString();
+  }
 }

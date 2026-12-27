@@ -9,11 +9,13 @@ class BenefitsStrip extends StatelessWidget {
     required this.benefits,
     this.backgroundColor = Colors.white,
     this.borderColor = AppColors.border,
+    this.onTap,
   });
 
   final List<Benefit> benefits;
   final Color backgroundColor;
   final Color borderColor;
+  final ValueChanged<Benefit>? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +37,12 @@ class BenefitsStrip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < benefits.length; i++) ...[
-            Expanded(child: _BenefitItem(benefit: benefits[i])),
+            Expanded(
+              child: _BenefitItem(
+                benefit: benefits[i],
+                onTap: onTap == null ? null : () => onTap!(benefits[i]),
+              ),
+            ),
             if (i != benefits.length - 1)
               Container(
                 width: 1,
@@ -51,13 +58,14 @@ class BenefitsStrip extends StatelessWidget {
 }
 
 class _BenefitItem extends StatelessWidget {
-  const _BenefitItem({required this.benefit});
+  const _BenefitItem({required this.benefit, this.onTap});
   final Benefit benefit;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -85,6 +93,16 @@ class _BenefitItem extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: content,
       ),
     );
   }
