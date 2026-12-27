@@ -18,10 +18,8 @@ class NearbyHospitalsScreen extends StatelessWidget {
           physics: BouncingScrollPhysics(),
           padding: EdgeInsets.fromLTRB(20, 10, 20, 24),
           child: NearbyCareMapSection(
-            initiallyExpanded: true,
-            showViewAllButton: false,
-            title: 'Hospitals near you',
-            subtitle: 'Real-time hospital locations based on your GPS',
+            title: 'Nearby Care',
+            subtitle: 'Open Google Maps to find care near you',
           ),
         ),
       ),
