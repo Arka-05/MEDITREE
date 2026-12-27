@@ -5,6 +5,8 @@ from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from google import genai
+import json
+from fastapi import UploadFile, File, Form
 from google.genai import types
 
 DEMO = os.getenv("DEMO_MODE") == "1"   # no Firebase, data kept in memory
@@ -155,3 +157,47 @@ def emergency_chat(req: ChatRequest, uid=Depends(user_id)):
         return {"reply": response.text}
     except Exception as e:
         raise HTTPException(500, f"AI error: {str(e)}")
+
+@app.post("/analyze-prescription")
+async def analyze_prescription(
+    file: UploadFile = File(...),
+    medicine_name: str = Form(""),
+    user=Depends(user_id),  
+):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload a valid image file (JPG/PNG).")
+
+    image_bytes = await file.read()
+
+    prompt = f"""
+    You are a pharmacy prescription verification assistant.
+    Analyze this uploaded image carefully.
+    The user is trying to order: "{medicine_name or 'Not specified'}".
+
+    Respond ONLY in valid JSON with these exact keys:
+    {{
+      "is_valid_prescription": true or false,
+      "medicine_matched": true or false,
+      "medicines_found": ["list of medicine names readable on the prescription"],
+      "doctor_or_clinic": "name if visible, else Unknown",
+      "summary": "1-2 short sentences explaining what was found or why it is invalid"
+    }}
+    """
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(500, "AI service not configured")
+    client = genai.Client(api_key=api_key)
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=[
+                types.Part.from_bytes(data=image_bytes, mime_type=file.content_type),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+            ),
+        )
+        return json.loads(response.text)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to analyze prescription: {str(e)}")
