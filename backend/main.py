@@ -139,7 +139,7 @@ def emergency_chat(req: ChatRequest, uid=Depends(user_id)):
     client = genai.Client(api_key=api_key)
     try:
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-helium",
             contents=req.message,
             config=types.GenerateContentConfig(
                 system_instruction=(
