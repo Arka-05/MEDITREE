@@ -114,7 +114,7 @@ class AppState extends ChangeNotifier {
     ]);
     hasLoadedOnce = true;
     isLoading = false;
-    if (failures.isNotEmpty && errorMessage == null) {
+    if (failures.isNotEmpty) {
       errorMessage = 'Could not load: ${failures.join(', ')}. Pull to retry.';
     }
     notifyListeners();

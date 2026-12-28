@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
+import '../services/api_service.dart';
 
 class PharmacyOrderScreen extends StatefulWidget {
   const PharmacyOrderScreen({super.key, required this.entry});
@@ -20,10 +22,14 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
   final _address = TextEditingController();
   final _notes = TextEditingController();
   final _rxController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
   int _qty = 1;
   bool _prefilled = false;
   bool _isPlacing = false;
+  bool _analyzingPrescription = false;
   String? _prescriptionName;
+  String? _prescriptionError;
+  Map<String, dynamic>? _prescriptionResult;
 
   @override
   void didChangeDependencies() {
@@ -47,32 +53,70 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
   }
 
   Future<void> _pickPrescription() async {
-    final controller = TextEditingController(text: _prescriptionName ?? '');
-    final value = await showDialog<String>(
+    final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Prescription reference'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Prescription file name / ID',
-            hintText: 'e.g. RX_Ananya_2026.jpg',
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take Photo'),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from Gallery'),
+                onTap: () => Navigator.pop(context, ImageSource.gallery),
+              ),
+            ],
           ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Attach')),
-        ],
       ),
     );
-    if (value == null || value.isEmpty) return;
-    setState(() => _prescriptionName = value);
+    if (source == null) return;
+
+    try {
+      final picked = await _picker.pickImage(source: source, imageQuality: 80);
+      if (picked == null || !mounted) return;
+      setState(() {
+        _prescriptionName = picked.name;
+        _prescriptionResult = null;
+        _prescriptionError = null;
+        _analyzingPrescription = true;
+      });
+
+      final result = await ApiService.analyzePrescription(
+        picked.path,
+        widget.entry.title,
+      );
+      if (!mounted) return;
+      setState(() => _prescriptionResult = result);
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is ApiException
+          ? e.message
+          : e.toString().replaceFirst('Exception: ', '');
+      setState(() => _prescriptionError = message);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _analyzingPrescription = false);
+    }
   }
 
   Future<void> _placeOrder() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (widget.entry.requiresPrescription && (_prescriptionName == null || _prescriptionName!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Prescription is required for this medicine.')));
+    final isValidPrescription = _prescriptionResult?['is_valid_prescription'] == true;
+    if (widget.entry.requiresPrescription &&
+        (_prescriptionName == null || !isValidPrescription)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Upload and verify a valid prescription before ordering.'),
+        ),
+      );
       return;
     }
     if (!widget.entry.inStock) {
@@ -170,10 +214,30 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
             TextFormField(controller: _notes, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
             const SizedBox(height: 14),
             OutlinedButton.icon(
-              onPressed: _pickPrescription,
-              icon: const Icon(Icons.upload_file_rounded),
-              label: Text(_prescriptionName == null ? 'Upload prescription (if required)' : 'Prescription: $_prescriptionName'),
+              onPressed: _analyzingPrescription ? null : _pickPrescription,
+              icon: _analyzingPrescription
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.upload_file_rounded),
+              label: Text(
+                _analyzingPrescription
+                    ? 'Analyzing prescription...'
+                    : (_prescriptionName == null
+                        ? 'Upload prescription (if required)'
+                        : 'Prescription: $_prescriptionName'),
+              ),
             ),
+            if (_analyzingPrescription || _prescriptionError != null || _prescriptionResult != null) ...[
+              const SizedBox(height: 10),
+              _PrescriptionResultCard(
+                isLoading: _analyzingPrescription,
+                error: _prescriptionError,
+                result: _prescriptionResult,
+              ),
+            ],
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -322,6 +386,161 @@ class _PharmacyOrdersScreenState extends State<PharmacyOrdersScreen> {
                         },
                       ),
                     ),
+    );
+  }
+}
+
+class _PrescriptionResultCard extends StatelessWidget {
+  const _PrescriptionResultCard({
+    required this.isLoading,
+    required this.error,
+    required this.result,
+  });
+
+  final bool isLoading;
+  final String? error;
+  final Map<String, dynamic>? result;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Analyzing prescription...',
+                style: TextStyle(color: AppColors.mutedNavy, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (error != null) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.danger.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.danger.withValues(alpha: 0.25)),
+        ),
+        child: Text(
+          error!,
+          style: const TextStyle(color: AppColors.danger, fontSize: 12, height: 1.4),
+        ),
+      );
+    }
+
+    final data = result;
+    if (data == null) return const SizedBox.shrink();
+
+    final isValid = data['is_valid_prescription'] == true;
+    final matched = data['medicine_matched'] == true;
+    final doctor = (data['doctor_or_clinic'] ?? '').toString().trim();
+    final summary = (data['summary'] ?? '').toString().trim();
+    final medsRaw = data['medicines_found'];
+    final meds = medsRaw is List
+        ? medsRaw.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList()
+        : <String>[];
+    final badgeColor = isValid ? AppColors.emerald : AppColors.warning;
+    final badgeText = isValid ? 'Valid prescription' : 'Not verified';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    color: badgeColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                matched ? Icons.check_circle : Icons.info_outline,
+                size: 16,
+                color: matched ? AppColors.emerald : AppColors.warning,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  matched ? 'Medicine matched' : 'Medicine not matched',
+                  style: TextStyle(
+                    color: matched ? AppColors.emerald : AppColors.warning,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _ResultRow(label: 'Doctor/clinic', value: doctor.isEmpty ? 'Not detected' : doctor),
+          const SizedBox(height: 4),
+          _ResultRow(
+            label: 'Medicines found',
+            value: meds.isEmpty ? 'None detected' : meds.join(', '),
+          ),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              summary,
+              style: const TextStyle(color: AppColors.mutedNavy, fontSize: 11, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultRow extends StatelessWidget {
+  const _ResultRow({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return RichText(
+      text: TextSpan(
+        style: const TextStyle(color: AppColors.mutedNavy, fontSize: 11, height: 1.35),
+        children: [
+          TextSpan(text: '$label: ', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+          TextSpan(text: value),
+        ],
+      ),
     );
   }
 }

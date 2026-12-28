@@ -24,11 +24,7 @@ Future<void> main() async {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
-  final state = AppState();
-  if (FirebaseAuth.instance.currentUser != null) {
-    await state.loadAll();
-  }
-  runApp(HealthcareApp(initialState: state));
+  runApp(HealthcareApp(initialState: AppState()));
 }
 
 class HealthcareApp extends StatefulWidget {

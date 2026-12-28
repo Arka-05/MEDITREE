@@ -22,6 +22,8 @@ class ApiService {
     defaultValue: 'https://meditree-lceo.onrender.com',
   );
   static const Duration timeout = Duration(seconds: 20);
+  static const int _maxAttempts = 2;
+  static const Duration _retryDelay = Duration(milliseconds: 1500);
 
   static Future<Map<String, String>> _authHeaders() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -42,22 +44,32 @@ class ApiService {
     Map<String, dynamic>? body,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
-    final request = http.Request(method, uri)
-      ..headers.addAll(await _authHeaders());
-    if (body != null) {
-      request.body = jsonEncode(body);
-    }
+    final headers = await _authHeaders();
+    late http.Response response;
 
-    http.Response response;
-    try {
-      final streamed = await request.send().timeout(timeout);
-      response = await http.Response.fromStream(streamed).timeout(timeout);
-    } on TimeoutException {
-      throw const ApiException('The server took too long to respond.');
-    } catch (error) {
-      throw const ApiException(
-        'Cannot reach the server. Check your connection and try again.',
-      );
+    for (var attempt = 0; attempt < _maxAttempts; attempt++) {
+      final request = http.Request(method, uri)..headers.addAll(headers);
+      if (body != null) {
+        request.body = jsonEncode(body);
+      }
+      try {
+        final streamed = await request.send().timeout(timeout);
+        response = await http.Response.fromStream(streamed).timeout(timeout);
+      } on TimeoutException {
+        throw const ApiException('The server took too long to respond.');
+      } catch (_) {
+        if (attempt + 1 >= _maxAttempts) {
+          throw const ApiException(
+            'Cannot reach the server. Check your connection and try again.',
+          );
+        }
+        await Future<void>.delayed(_retryDelay);
+        continue;
+      }
+
+      final transient = response.statusCode >= 502 && response.statusCode <= 504;
+      if (!transient || attempt + 1 >= _maxAttempts) break;
+      await Future<void>.delayed(_retryDelay);
     }
 
     dynamic data;
@@ -72,6 +84,9 @@ class ApiService {
     }
 
     String message = 'Request failed (${response.statusCode})';
+    if (response.statusCode >= 502 && response.statusCode <= 504) {
+      message = 'The server is waking up. Please try again in a moment.';
+    }
     if (data is Map<String, dynamic>) {
       final detail = data['detail'];
       if (detail is String && detail.isNotEmpty) {
@@ -190,5 +205,84 @@ class ApiService {
   static Future<String> sendEmergencyChat(String message) async {
     final data = await _post('/chat', {'message': message});
     return (data['reply'] ?? 'No response received.').toString();
+  }
+
+  static Future<Map<String, dynamic>> analyzePrescription(
+    String filePath,
+    String medicineName,
+  ) async {
+    final uri = Uri.parse('$baseUrl/analyze-prescription');
+
+    for (var attempt = 0; attempt < _maxAttempts; attempt++) {
+      try {
+        final user = FirebaseAuth.instance.currentUser;
+        final token = await user?.getIdToken();
+        if (token == null || token.isEmpty) {
+          throw const ApiException(
+            'You are not logged in. Please sign in again.',
+            statusCode: 401,
+          );
+        }
+
+        final request = http.MultipartRequest('POST', uri);
+        request.headers['Authorization'] = 'Bearer $token';
+        request.fields['medicine_name'] = medicineName;
+        request.files.add(await http.MultipartFile.fromPath('file', filePath));
+
+        final streamed = await request.send().timeout(timeout);
+        final response = await http.Response.fromStream(streamed).timeout(timeout);
+
+        final transient = response.statusCode >= 502 && response.statusCode <= 504;
+        if (transient && attempt + 1 < _maxAttempts) {
+          await Future<void>.delayed(_retryDelay);
+          continue;
+        }
+
+        dynamic data;
+        try {
+          data = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+        } catch (_) {
+          data = null;
+        }
+
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          if (data is Map<String, dynamic>) return data;
+          throw const ApiException('Unexpected response from server.');
+        }
+
+        String message = 'Request failed (${response.statusCode})';
+        if (response.statusCode >= 502 && response.statusCode <= 504) {
+          message = 'The server is waking up. Please try again in a moment.';
+        }
+        if (data is Map<String, dynamic>) {
+          final detail = data['detail'];
+          if (detail is String && detail.isNotEmpty) {
+            message = detail;
+          } else if (detail is List && detail.isNotEmpty) {
+            final first = detail.first;
+            if (first is Map && first['msg'] is String) {
+              message = 'Invalid request: ${first['msg']}';
+            }
+          }
+        }
+        throw ApiException(message, statusCode: response.statusCode);
+      } on TimeoutException {
+        if (attempt + 1 >= _maxAttempts) {
+          throw const ApiException('The server took too long to respond.');
+        }
+        await Future<void>.delayed(_retryDelay);
+      } on ApiException {
+        rethrow;
+      } catch (_) {
+        if (attempt + 1 >= _maxAttempts) {
+          throw const ApiException(
+            'Cannot reach the server. Check your connection and try again.',
+          );
+        }
+        await Future<void>.delayed(_retryDelay);
+      }
+    }
+
+    throw const ApiException('Could not analyze prescription. Please try again.');
   }
 }
