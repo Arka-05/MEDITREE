@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_theme.dart';
@@ -7,6 +11,21 @@ Future<void> openGoogleMaps(String query, {BuildContext? context}) async {
   final url = Uri.parse(
     'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}',
   );
+  await _launchMapsUri(url, context: context);
+}
+
+Future<void> openGoogleMapsCoordinates(
+  double latitude,
+  double longitude, {
+  BuildContext? context,
+}) async {
+  final url = Uri.parse(
+    'https://www.google.com/maps/search/?api=1&query=$latitude,$longitude',
+  );
+  await _launchMapsUri(url, context: context);
+}
+
+Future<void> _launchMapsUri(Uri url, {BuildContext? context}) async {
   try {
     final launched = await launchUrl(
       url,
@@ -33,8 +52,6 @@ class NearbyCareMapSection extends StatelessWidget {
     this.title = 'Nearby Care',
     this.subtitle = 'Find care near your current location',
   });
-
-  static const liveLocationAddress = 'Meditree Healthcare Center, Salt Lake, Kolkata';
 
   final VoidCallback? onViewAll;
   final String title;
@@ -149,7 +166,7 @@ class NearbyCareMapSection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const _LiveLocationCard(address: liveLocationAddress),
+          const _LiveLocationCard(),
         ],
       ),
     );
@@ -304,10 +321,162 @@ class _CareCategoryCard extends StatelessWidget {
   }
 }
 
-class _LiveLocationCard extends StatelessWidget {
-  const _LiveLocationCard({required this.address});
+class _LiveLocationCard extends StatefulWidget {
+  const _LiveLocationCard();
 
-  final String address;
+  @override
+  State<_LiveLocationCard> createState() => _LiveLocationCardState();
+}
+
+class _LiveLocationCardState extends State<_LiveLocationCard> {
+  bool _isLoading = false;
+  Position? _position;
+  String? _address;
+  String? _errorMessage;
+  bool _canOpenAppSettings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_fetchLocation());
+  }
+
+  Future<Position?> _fetchLocation() async {
+    if (_isLoading) return _position;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _canOpenAppSettings = false;
+    });
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _setError(
+          'Location services are turned off. Please enable GPS to detect your live location.',
+          canOpenSettings: true,
+        );
+        return null;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        _setError(
+          'Location permission is permanently denied. Enable it in app settings to see your live location.',
+          canOpenSettings: true,
+        );
+        return null;
+      }
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        _setError(
+          'Location permission was denied. Allow location access to detect your live location.',
+        );
+        return null;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      final address = await _resolveAddress(position);
+      if (!mounted) return position;
+
+      setState(() {
+        _position = position;
+        _address = address;
+        _isLoading = false;
+      });
+      return position;
+    } on LocationServiceDisabledException {
+      _setError(
+        'Location services are turned off. Please enable GPS to detect your live location.',
+        canOpenSettings: true,
+      );
+      return null;
+    } on PermissionDeniedException {
+      _setError(
+        'Location permission was denied. Allow location access to detect your live location.',
+      );
+      return null;
+    } catch (_) {
+      _setError('Could not detect your live location. Please try again.');
+      return null;
+    }
+  }
+
+  void _setError(String message, {bool canOpenSettings = false}) {
+    if (!mounted) return;
+    setState(() {
+      _errorMessage = message;
+      _canOpenAppSettings = canOpenSettings;
+      _isLoading = false;
+    });
+  }
+
+  Future<String> _resolveAddress(Position position) async {
+    final fallback = '${position.latitude}, ${position.longitude}';
+    try {
+      final placemarks = await placemarkFromCoordinates(
+        position.latitude,
+        position.longitude,
+      );
+      if (placemarks.isEmpty) return fallback;
+
+      final placemark = placemarks.first;
+      final parts = <String>[
+        placemark.street ?? '',
+        placemark.subLocality ?? '',
+        placemark.locality ?? '',
+        placemark.administrativeArea ?? '',
+      ].map((part) => part.trim()).where((part) => part.isNotEmpty).toSet();
+
+      if (parts.isEmpty) return fallback;
+      return parts.join(', ');
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<void> _openInGoogleMaps() async {
+    var position = _position;
+    if (position == null) {
+      if (_isLoading) {
+        _showSnackBar('Detecting live location... Please try again shortly.');
+        return;
+      }
+      _showSnackBar('Detecting live location...');
+      position = await _fetchLocation();
+      if (!mounted || position == null) return;
+    }
+
+    await openGoogleMapsCoordinates(
+      position.latitude,
+      position.longitude,
+      context: context,
+    );
+  }
+
+  void _showSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _openSettings() async {
+    try {
+      await Geolocator.openAppSettings();
+    } catch (_) {
+      // Ignore if settings cannot be opened.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -343,25 +512,36 @@ class _LiveLocationCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Live Location',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Live Location',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('refresh-live-location-button'),
+                          onPressed: _isLoading ? null : _fetchLocation,
+                          tooltip: 'Refresh location',
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          iconSize: 18,
+                          color: AppColors.royal,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      address,
-                      key: const Key('live-location-text'),
-                      style: const TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        height: 1.35,
-                      ),
-                    ),
+                    _buildLocationContent(),
                   ],
                 ),
               ),
@@ -372,7 +552,7 @@ class _LiveLocationCard extends StatelessWidget {
             width: double.infinity,
             child: FilledButton.icon(
               key: const Key('open-live-location-maps-button'),
-              onPressed: () => openGoogleMaps(address, context: context),
+              onPressed: _openInGoogleMaps,
               icon: const Icon(Icons.map_rounded, size: 16),
               label: const Text(
                 'Open in Google Maps',
@@ -385,6 +565,90 @@ class _LiveLocationCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLocationContent() {
+    if (_isLoading) {
+      return const Row(
+        children: [
+          Icon(Icons.my_location_rounded, size: 15, color: AppColors.royal),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Detecting live location...',
+              key: Key('live-location-text'),
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final errorMessage = _errorMessage;
+    if (errorMessage != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            errorMessage,
+            key: const Key('live-location-text'),
+            style: const TextStyle(
+              color: AppColors.danger,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('retry-live-location-button'),
+                onPressed: _fetchLocation,
+                icon: const Icon(Icons.refresh_rounded, size: 15),
+                label: const Text('Retry', style: TextStyle(fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.royal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+              if (_canOpenAppSettings)
+                TextButton(
+                  key: const Key('open-location-settings-button'),
+                  onPressed: _openSettings,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.royal,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Open Settings', style: TextStyle(fontSize: 12)),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Text(
+      _address ?? '',
+      key: const Key('live-location-text'),
+      style: const TextStyle(
+        color: AppColors.ink,
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        height: 1.35,
       ),
     );
   }
