@@ -998,14 +998,10 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                         : 'Verified providers near you',
                     actionLabel: (isDoctor || isHospital || isNurse || isTest)
                         ? 'History'
-                        : (isPharmacy ? 'My orders' : null),
+                        : null,
                     onAction: (isDoctor || isHospital || isNurse || isTest)
                         ? _openBookingHistory
-                        : (isPharmacy
-                              ? () => Navigator.of(context).push(
-                                  premiumRoute(const PharmacyOrdersScreen()),
-                                )
-                              : null),
+                        : null,
                   ),
                   if (isTest) ...[
                     const SizedBox(height: 6),
