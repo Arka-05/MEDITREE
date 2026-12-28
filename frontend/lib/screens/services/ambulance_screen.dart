@@ -99,7 +99,7 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
               ),
               const SizedBox(height: 10),
               _ContactRow(
-                label: 'MediCare emergency desk',
+                label: 'MediTree emergency desk',
                 number: '1800 200 911',
                 color: AppColors.royal,
                 onTap: () => _callNumber('1800 200 911'),

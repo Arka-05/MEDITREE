@@ -78,7 +78,7 @@ void main() {
   Future<void> fillForm(
     WidgetTester tester, {
     String name = 'Aritra Sen',
-    String email = 'care@medicare.app',
+    String email = 'care@meditree.app',
     String phone = '+91 98765 43210',
     String password = 'secret123',
     String confirm = 'secret123',
@@ -100,11 +100,11 @@ void main() {
     await pumpSignUp(tester);
 
     expect(find.byKey(const Key('signup-back')), findsOneWidget);
-    expect(find.text('MediCare'), findsOneWidget);
+    expect(find.text('MediTree'), findsOneWidget);
     expect(find.text('Your Health, Our Priority'), findsOneWidget);
     expect(find.byType(AuthStethoscopeIllustration), findsOneWidget);
     expect(find.text('Create Your Account'), findsOneWidget);
-    expect(find.text('Join MediCare for better health care'), findsOneWidget);
+    expect(find.text('Join MediTree for better health care'), findsOneWidget);
     expect(find.text('Full Name'), findsOneWidget);
     expect(find.text('Email Address'), findsOneWidget);
     expect(find.text('Phone Number'), findsOneWidget);

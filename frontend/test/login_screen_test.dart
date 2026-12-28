@@ -69,7 +69,7 @@ void main() {
 
     await pumpLogin(tester);
 
-    expect(find.text('MediCare'), findsOneWidget);
+    expect(find.text('MediTree'), findsOneWidget);
     expect(find.text('Your Health, Our Priority'), findsOneWidget);
     expect(find.byType(AuthStethoscopeIllustration), findsOneWidget);
     expect(find.byType(AuthDecorations), findsOneWidget);
@@ -166,7 +166,7 @@ void main() {
     await pumpLogin(tester);
     await tester.enterText(
       find.byKey(const Key('login-email')),
-      'care@medicare.app',
+      'care@meditree.app',
     );
     await tester.enterText(find.byKey(const Key('login-password')), '123');
     await tester.tap(find.text('Login →'));
@@ -191,7 +191,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const Key('login-email')),
-      'care@medicare.app',
+      'care@meditree.app',
     );
     await tester.pumpAndSettle();
 
@@ -210,7 +210,7 @@ void main() {
     await pumpLogin(tester);
     await tester.enterText(
       find.byKey(const Key('login-email')),
-      'care@medicare.app',
+      'care@meditree.app',
     );
     await tester.enterText(find.byKey(const Key('login-password')), 'secret123');
     await tester.tap(find.text('Login →'));

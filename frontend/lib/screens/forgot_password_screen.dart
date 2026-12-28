@@ -6,7 +6,7 @@ import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
 import '../widgets/auth/auth_primary_button.dart';
 import '../widgets/auth/auth_text_field.dart';
-import '../widgets/auth/medicare_logo.dart';
+import '../widgets/auth/meditree_logo.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -84,7 +84,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      const MedicareLogo(iconSize: 42, titleSize: 24),
+                      const MediTreeLogo(iconSize: 42, titleSize: 24),
                       const SizedBox(height: 26),
                       AuthCard(
                         padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),

@@ -12,7 +12,7 @@ import '../widgets/auth/auth_google_button.dart';
 import '../widgets/auth/auth_primary_button.dart';
 import '../widgets/auth/auth_stethoscope_illustration.dart';
 import '../widgets/auth/auth_text_field.dart';
-import '../widgets/auth/medicare_logo.dart';
+import '../widgets/auth/meditree_logo.dart';
 import 'main_shell.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -206,7 +206,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             alignment: Alignment.centerLeft,
                             child: _BackButton(onPressed: _goBack),
                           ),
-                          const MedicareLogo(iconSize: 44, titleSize: 25),
+                          const MediTreeLogo(iconSize: 44, titleSize: 25),
                         ],
                       ),
                       SizedBox(height: illustrationHeight * 0.1),
@@ -233,7 +233,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                             const SizedBox(height: 6),
                             const Text(
-                              'Join MediCare for better health care',
+                              'Join MediTree for better health care',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: AppColors.muted,

@@ -252,13 +252,13 @@ class _MainShellState extends State<MainShell> {
                 _HelpTile(
                   icon: Icons.mail_rounded,
                   title: 'Email support',
-                  subtitle: 'care@medicare.app',
+                  subtitle: 'care@meditree.app',
                   color: AppColors.purple,
                   onTap: () {
                     Navigator.pop(sheetContext);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Write to us at care@medicare.app'),
+                        content: Text('Write to us at care@meditree.app'),
                       ),
                     );
                   },

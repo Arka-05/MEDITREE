@@ -92,13 +92,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               _SettingsTile(
                 icon: Icons.info_rounded,
-                title: 'About MediCare',
+                title: 'About MediTree',
                 subtitle: 'Version 1.0.0',
                 onTap: () {
                   Navigator.pop(sheetContext);
                   showAboutDialog(
                     context: context,
-                    applicationName: 'MediCare',
+                    applicationName: 'MediTree',
                     applicationVersion: '1.0.0',
                     applicationIcon: Container(
                       width: 48,
@@ -153,7 +153,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             SizedBox(height: 10),
             Text(
-              'In an emergency, call the MediCare desk at 1800 200 911 or dial 108 for an ambulance.',
+              'In an emergency, call the MediTree desk at 1800 200 911 or dial 108 for an ambulance.',
               style: TextStyle(fontSize: 11, height: 1.45),
             ),
           ],
@@ -506,7 +506,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 14),
               const Center(
                 child: Text(
-                  'MediCare - Your Health, Our Priority',
+                  'MediTree - Your Health, Our Priority',
                   style: TextStyle(
                     color: AppColors.subtle,
                     fontSize: 9,
@@ -663,7 +663,7 @@ class _ProfileHero extends StatelessWidget {
                     const SizedBox(width: 7),
                     const Expanded(
                       child: Text(
-                        'MediCare Plus member',
+                        'MediTree Plus member',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

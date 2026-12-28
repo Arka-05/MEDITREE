@@ -145,7 +145,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Everything MediCare can help you with.',
+                  'Everything MediTree can help you with.',
                   style: TextStyle(
                     color: AppColors.mutedNavy,
                     fontSize: 12,

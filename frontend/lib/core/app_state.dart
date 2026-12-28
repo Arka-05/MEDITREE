@@ -134,7 +134,7 @@ class AppState extends ChangeNotifier {
       final created = await ApiService.updateProfile({
         'name': firebaseUser.displayName?.trim().isEmpty == false
             ? firebaseUser.displayName!.trim()
-            : (firebaseUser.email ?? 'MediCare User').split('@').first,
+            : (firebaseUser.email ?? 'MediTree User').split('@').first,
         'email': firebaseUser.email ?? '',
         'phone': '',
         'address': '',

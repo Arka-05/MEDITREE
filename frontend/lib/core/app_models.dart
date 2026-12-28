@@ -116,7 +116,7 @@ class UserProfile {
   }) {
     return UserProfile(
       name: (json['name'] ?? '').toString().trim().isEmpty
-          ? 'MediCare User'
+          ? 'MediTree User'
           : json['name'].toString(),
       email: (json['email'] ?? fallbackEmail ?? '').toString(),
       phone: (json['phone'] ?? '').toString(),
@@ -208,7 +208,7 @@ class AmbulanceRequest {
     this.longitude,
     this.locationUrl,
     this.status = AmbulanceRequestStatus.requested,
-    this.assignedUnit = 'MediCare Ambulance',
+    this.assignedUnit = 'MediTree Ambulance',
     this.contactNumber = '1800 200 911',
     this.eta = '8 min',
   });
@@ -408,7 +408,7 @@ class MedicalReport {
     return MedicalReport(
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? 'Medical report').toString(),
-      lab: (json['lab'] ?? 'MediCare Labs').toString(),
+      lab: (json['lab'] ?? 'MediTree Labs').toString(),
       category: (json['category'] ?? 'Pathology').toString(),
       date: '${date.day} ${monthShort[date.month - 1]} ${date.year}',
       status: (json['status'] ?? 'Pending').toString(),

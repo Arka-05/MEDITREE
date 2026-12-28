@@ -6,7 +6,7 @@
 
 ## 1. Overview
 
-MEDI-TREE (MediCare) is a cross-platform Flutter and FastAPI application focused on everyday healthcare access and emergency support. It provides:
+MEDI-TREE (MediTree) is a cross-platform Flutter and FastAPI application focused on everyday healthcare access and emergency support. It provides:
 
 - Browsing healthcare services and care categories
 - Finding nearby facilities on a map (OpenStreetMap)

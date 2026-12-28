@@ -11,7 +11,7 @@ import '../widgets/auth/auth_google_button.dart';
 import '../widgets/auth/auth_primary_button.dart';
 import '../widgets/auth/auth_stethoscope_illustration.dart';
 import '../widgets/auth/auth_text_field.dart';
-import '../widgets/auth/medicare_logo.dart';
+import '../widgets/auth/meditree_logo.dart';
 import 'forgot_password_screen.dart';
 import 'main_shell.dart';
 import 'sign_up_screen.dart';
@@ -162,7 +162,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const MedicareLogo(iconSize: 44, titleSize: 25),
+                      const MediTreeLogo(iconSize: 44, titleSize: 25),
                       SizedBox(height: illustrationHeight * 0.1),
                       SizedBox(
                         height: illustrationHeight,

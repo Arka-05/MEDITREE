@@ -268,7 +268,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      'Changes are saved to your MediCare health profile and used for future bookings.',
+                      'Changes are saved to your MediTree health profile and used for future bookings.',
                       style: TextStyle(
                         color: AppColors.royalDark,
                         fontSize: 9.5,

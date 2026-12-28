@@ -121,7 +121,7 @@ class AppDrawer extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'MediCare',
+                      'MediTree',
                       style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 12,
@@ -204,7 +204,7 @@ class _DrawerHeader extends StatelessWidget {
                   ),
                   const SizedBox(width: 9),
                   const Text(
-                    'MediCare',
+                    'MediTree',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 17,

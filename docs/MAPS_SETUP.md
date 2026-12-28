@@ -1,6 +1,6 @@
-# Maps setup (MediCare)
+# Maps setup (MediTree)
 
-MediCare uses **OpenStreetMap** tiles through `flutter_map`, **Overpass API** for nearby healthcare facilities, and **Geolocator** for the user's current location.
+MediTree uses **OpenStreetMap** tiles through `flutter_map`, **Overpass API** for nearby healthcare facilities, and **Geolocator** for the user's current location.
 
 No Google Maps API key is required.
 

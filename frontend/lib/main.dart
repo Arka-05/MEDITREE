@@ -67,7 +67,7 @@ class _HealthcareAppState extends State<HealthcareApp> {
         initialData: FirebaseAuth.instance.currentUser,
         builder: (context, snapshot) {
           return MaterialApp(
-            title: 'MediCare',
+            title: 'MediTree',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             themeMode: ThemeMode.light,

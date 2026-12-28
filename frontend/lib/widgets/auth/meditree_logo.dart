@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 
-class MedicareLogo extends StatelessWidget {
-  const MedicareLogo({
+class MediTreeLogo extends StatelessWidget {
+  const MediTreeLogo({
     super.key,
     this.showText = true,
     this.iconSize = 46,
@@ -52,7 +52,7 @@ class MedicareLogo extends StatelessWidget {
             mark,
             SizedBox(width: iconSize * 0.24),
             Text(
-              'MediCare',
+              'MediTree',
               style: TextStyle(
                 color: AppColors.darkNavy,
                 fontSize: titleSize,

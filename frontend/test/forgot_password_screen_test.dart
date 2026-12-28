@@ -45,7 +45,7 @@ void main() {
     await pumpForgot(tester);
 
     expect(find.byKey(const Key('forgot-password-back')), findsOneWidget);
-    expect(find.text('MediCare'), findsOneWidget);
+    expect(find.text('MediTree'), findsOneWidget);
     expect(find.text('Reset Your Password'), findsOneWidget);
     expect(
       find.text("Enter your email and we'll send reset instructions"),
@@ -104,7 +104,7 @@ void main() {
     await pumpForgot(tester);
     await tester.enterText(
       find.byKey(const Key('forgot-email')),
-      'care@medicare.app',
+      'care@meditree.app',
     );
     await tester.tap(find.text('Send Reset Link →'));
     await tester.pumpAndSettle();
