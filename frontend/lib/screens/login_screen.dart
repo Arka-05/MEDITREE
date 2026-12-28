@@ -162,7 +162,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const MediTreeLogo(iconSize: 44, titleSize: 25),
+                      const MediTreeLogo(iconSize: 54, titleSize: 25),
                       SizedBox(height: illustrationHeight * 0.1),
                       SizedBox(
                         height: illustrationHeight,

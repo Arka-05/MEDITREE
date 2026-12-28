@@ -66,6 +66,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/icon/app_icon.png
     - assets/images/services/
     - assets/images/hero/
     - assets/images/auth/google_g.png
@@ -103,4 +104,14 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "D:\\Meditree logo.png"
+  image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#0B6B10"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  remove_alpha_ios: true
+  background_color_ios: "#0B6B10"
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#0B6B10"
+    theme_color: "#0E9F7A"

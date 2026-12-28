@@ -3,7 +3,7 @@
     "short_name": "MediTree",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#E8FFF7",
+    "background_color": "#0B6B10",
     "theme_color": "#0E9F7A",
     "description": "MediTree - premium healthcare services, appointments and reports.",
     "orientation": "portrait-primary",

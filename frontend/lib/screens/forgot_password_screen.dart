@@ -84,7 +84,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      const MediTreeLogo(iconSize: 42, titleSize: 24),
+                      const MediTreeLogo(iconSize: 50, titleSize: 24),
                       const SizedBox(height: 26),
                       AuthCard(
                         padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
