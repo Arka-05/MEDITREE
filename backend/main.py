@@ -1,4 +1,4 @@
-import os, uuid
+import os, uuid, random
 from datetime import datetime, timezone
 from typing import Literal, Optional
 from fastapi import FastAPI, Depends, HTTPException, Header
@@ -79,6 +79,46 @@ class Ambulance(BaseModel):
     notes: str = ""
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    
+class AmbulanceStatusUpdate(BaseModel):
+    status: Literal["requested", "accepted", "on_the_way", "arrived", "completed", "cancelled"]
+    etaMinutes: Optional[int] = None
+
+DRIVERS_POOL = [
+    {
+        "name": "Rohit Das",
+        "initials": "RD",
+        "phone": "+919830011223",
+        "vehicleNumber": "WB 20H 7623",
+        "vehicleType": "Tata Winger • ALS",
+        "rating": 4.8,
+    },
+    {
+        "name": "Suman Ghosh",
+        "initials": "SG",
+        "phone": "+919830044556",
+        "vehicleNumber": "WB 04J 4190",
+        "vehicleType": "Force Traveller • ALS",
+        "rating": 4.7,
+    },
+    {
+        "name": "Arindam Sen",
+        "initials": "AS",
+        "phone": "+919830077889",
+        "vehicleNumber": "WB 06K 8821",
+        "vehicleType": "Tata Winger • BLS",
+        "rating": 4.9,
+    },
+]
+
+STATUS_MESSAGES = {
+    "requested": "Looking for a nearby ambulance...",
+    "accepted": "Driver has accepted your request and is preparing to leave.",
+    "on_the_way": "Ambulance is on the way to your location.",
+    "arrived": "Driver has reached your location. Please be ready.",
+    "completed": "Trip completed.",
+    "cancelled": "Ambulance request was cancelled.",
+}
 
 class Order(BaseModel):
     medicineName: str
@@ -115,7 +155,89 @@ def resource(path, model, first_status):
     app.patch(f"/{path}/{{doc_id}}/cancel")(cancel)
 
 resource("appointments", Appointment, "upcoming")
-resource("ambulance-requests", Ambulance, "requested")
+
+@app.post("/ambulance-requests", status_code=201)
+def create_ambulance_request(item: Ambulance, uid=Depends(user_id)):
+    driver = random.choice(DRIVERS_POOL)
+    pickup_lat = item.latitude if item.latitude is not None else 22.5726
+    pickup_lng = item.longitude if item.longitude is not None else 88.3639
+    timestamp = now()
+
+    doc = save(uid, "ambulance-requests", {
+        **item.model_dump(),
+        "latitude": pickup_lat,
+        "longitude": pickup_lng,
+        "status": "accepted",
+        "etaMinutes": 8,
+        "statusMessage": STATUS_MESSAGES["accepted"],
+        "driver": driver,
+        "driverLat": round(pickup_lat + 0.012, 6),
+        "driverLng": round(pickup_lng + 0.012, 6),
+        "createdAt": timestamp,
+        "updatedAt": timestamp,
+    })
+    save(uid, "notifications", {
+        "title": "Ambulance assigned",
+        "read": False,
+        "message": f"{driver['name']} ({driver['vehicleNumber']}) is assigned. ETA ~8 min.",
+        "createdAt": timestamp,
+    })
+    return doc
+
+
+@app.get("/ambulance-requests")
+def list_ambulance_requests(uid=Depends(user_id)):
+    return sorted(all_docs(uid, "ambulance-requests"), key=lambda d: d["createdAt"], reverse=True)
+
+
+@app.get("/ambulance-requests/{doc_id}")
+def get_ambulance_request(doc_id: str, uid=Depends(user_id)):
+    return one(uid, "ambulance-requests", doc_id)
+
+
+@app.patch("/ambulance-requests/{doc_id}/status")
+def update_ambulance_status(doc_id: str, body: AmbulanceStatusUpdate, uid=Depends(user_id)):
+    doc = one(uid, "ambulance-requests", doc_id)
+    pickup_lat = doc.get("latitude") if doc.get("latitude") is not None else 22.5726
+    pickup_lng = doc.get("longitude") if doc.get("longitude") is not None else 88.3639
+
+    default_eta = {"requested": 10, "accepted": 8, "on_the_way": 4}.get(body.status, 0)
+    eta = body.etaMinutes if body.etaMinutes is not None else default_eta
+
+    if body.status == "accepted":
+        driver_lat, driver_lng = round(pickup_lat + 0.012, 6), round(pickup_lng + 0.012, 6)
+    elif body.status == "on_the_way":
+        driver_lat, driver_lng = round(pickup_lat + 0.005, 6), round(pickup_lng + 0.005, 6)
+    elif body.status in ("arrived", "completed"):
+        driver_lat, driver_lng = round(pickup_lat, 6), round(pickup_lng, 6)
+    else:
+        driver_lat, driver_lng = doc.get("driverLat"), doc.get("driverLng")
+
+    timestamp = now()
+    updated = save(uid, "ambulance-requests", {
+        **doc,
+        "status": body.status,
+        "etaMinutes": eta,
+        "statusMessage": STATUS_MESSAGES[body.status],
+        "driverLat": driver_lat,
+        "driverLng": driver_lng,
+        "updatedAt": timestamp,
+    }, doc_id)
+
+    if body.status in ("arrived", "cancelled"):
+        save(uid, "notifications", {
+            "title": "Ambulance arrived" if body.status == "arrived" else "Request cancelled",
+            "read": False,
+            "message": STATUS_MESSAGES[body.status],
+            "createdAt": timestamp,
+        })
+    return updated
+
+
+@app.patch("/ambulance-requests/{doc_id}/cancel")
+def cancel_ambulance_request(doc_id: str, uid=Depends(user_id)):
+    return update_ambulance_status(doc_id, AmbulanceStatusUpdate(status="cancelled"), uid)
+    
 resource("medicine-orders", Order, "placed")
 
 @app.get("/reports")
