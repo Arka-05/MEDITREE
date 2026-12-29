@@ -11,13 +11,6 @@ class AppDrawer extends StatelessWidget {
     required this.onSelect,
     required this.onEmergency,
     required this.onHelp,
-    this.onProviderRegistration,
-    this.onAdminVerification,
-    this.onFindDoctors,
-    this.onDoctorProfile,
-    this.onHospitalProfile,
-    this.onPharmacyProfile,
-    this.onNurseProfile,
   });
 
   final UserProfile user;
@@ -25,13 +18,6 @@ class AppDrawer extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onEmergency;
   final VoidCallback onHelp;
-  final VoidCallback? onProviderRegistration;
-  final VoidCallback? onAdminVerification;
-  final VoidCallback? onFindDoctors;
-  final VoidCallback? onDoctorProfile;
-  final VoidCallback? onHospitalProfile;
-  final VoidCallback? onPharmacyProfile;
-  final VoidCallback? onNurseProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -108,53 +94,6 @@ class AppDrawer extends StatelessWidget {
                   icon: Icons.support_agent_rounded,
                   onTap: onHelp,
                 ),
-                if (onFindDoctors != null)
-                  _DrawerItem(
-                    label: 'Find Doctors',
-                    icon: Icons.medical_services_rounded,
-                    onTap: onFindDoctors!,
-                  ),
-                if (onDoctorProfile != null)
-                  _DrawerItem(
-                    label: 'Doctor Dashboard',
-                    icon: Icons.dashboard_customize_rounded,
-                    accent: AppColors.teal,
-                    onTap: onDoctorProfile!,
-                  ),
-                if (onHospitalProfile != null)
-                  _DrawerItem(
-                    label: 'Hospital Dashboard',
-                    icon: Icons.local_hospital_rounded,
-                    accent: AppColors.teal,
-                    onTap: onHospitalProfile!,
-                  ),
-                if (onPharmacyProfile != null)
-                  _DrawerItem(
-                    label: 'Pharmacy Dashboard',
-                    icon: Icons.local_pharmacy_rounded,
-                    accent: AppColors.teal,
-                    onTap: onPharmacyProfile!,
-                  ),
-                if (onNurseProfile != null)
-                  _DrawerItem(
-                    label: 'Nurse Dashboard',
-                    icon: Icons.volunteer_activism_rounded,
-                    accent: AppColors.purple,
-                    onTap: onNurseProfile!,
-                  ),
-                if (onProviderRegistration != null)
-                  _DrawerItem(
-                    label: 'Provider Registration',
-                    icon: Icons.storefront_rounded,
-                    onTap: onProviderRegistration!,
-                  ),
-                if (onAdminVerification != null)
-                  _DrawerItem(
-                    label: 'Admin Verification',
-                    icon: Icons.admin_panel_settings_rounded,
-                    accent: AppColors.purple,
-                    onTap: onAdminVerification!,
-                  ),
               ],
             ),
           ),

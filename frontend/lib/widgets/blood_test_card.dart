@@ -52,7 +52,7 @@ class BloodTestCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Medical Tests & Diagnostics',
+                          'Blood Tests at Home',
                           style: TextStyle(
                             color: AppColors.ink,
                             fontSize: 15,

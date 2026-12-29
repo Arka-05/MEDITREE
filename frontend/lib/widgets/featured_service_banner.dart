@@ -216,7 +216,7 @@ class _BloodTestFeatureCard extends StatelessWidget {
           ),
           SizedBox(height: compact ? 10 : 12),
           Text(
-            'Medical Tests & Diagnostics',
+            'Blood Tests',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

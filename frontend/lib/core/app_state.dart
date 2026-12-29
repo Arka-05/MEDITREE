@@ -28,17 +28,8 @@ class AppState extends ChangeNotifier {
   bool isLoading = false;
   bool hasLoadedOnce = false;
   String? errorMessage;
-  String _accountRole = 'patient';
-  String _providerStatus = 'none';
 
   UserProfile get user => _user;
-  String get accountRole => _accountRole;
-  String get providerStatus => _providerStatus;
-  bool get isAdmin => _accountRole == 'admin';
-  bool get isDoctor => _accountRole == 'doctor';
-  bool get isHospital => _accountRole == 'hospital';
-  bool get isPharmacy => _accountRole == 'pharmacy';
-  bool get isNurse => _accountRole == 'nurse';
   List<Appointment> get appointments => List.unmodifiable(_appointments);
   List<MedicalReport> get reports => List.unmodifiable(_reports);
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
@@ -79,8 +70,6 @@ class AppState extends ChangeNotifier {
     isLoading = false;
     hasLoadedOnce = false;
     errorMessage = null;
-    _accountRole = 'patient';
-    _providerStatus = 'none';
     notifyListeners();
   }
 
@@ -94,9 +83,7 @@ class AppState extends ChangeNotifier {
     final message = error is ApiException
         ? error.message
         : error.toString().replaceFirst('Exception: ', '');
-    errorMessage = message.isEmpty
-        ? 'Something went wrong. Please try again.'
-        : message;
+    errorMessage = message.isEmpty ? 'Something went wrong. Please try again.' : message;
     notifyListeners();
   }
 
@@ -113,13 +100,11 @@ class AppState extends ChangeNotifier {
         failures.add(label);
       }
     }
-
     try {
       await _loadProfile();
     } catch (_) {
       failures.add('profile');
     }
-    await _loadAccount();
     await Future.wait<void>([
       run('appointments', loadAppointments),
       run('ambulance requests', loadAmbulanceRequests),
@@ -140,7 +125,10 @@ class AppState extends ChangeNotifier {
     if (firebaseUser == null) return;
     try {
       final data = await ApiService.getProfile();
-      _user = UserProfile.fromApiJson(data, fallbackEmail: firebaseUser.email);
+      _user = UserProfile.fromApiJson(
+        data,
+        fallbackEmail: firebaseUser.email,
+      );
     } on ApiException catch (error) {
       if (error.statusCode != 404) rethrow;
       final created = await ApiService.updateProfile({
@@ -161,17 +149,6 @@ class AppState extends ChangeNotifier {
       );
     }
     notifyListeners();
-  }
-
-  Future<void> _loadAccount() async {
-    try {
-      final data = await ApiService.getAccount();
-      _accountRole = (data['role'] ?? 'patient').toString();
-      _providerStatus = (data['providerStatus'] ?? 'none').toString();
-      notifyListeners();
-    } catch (_) {
-      // Role-based UI stays hidden when account lookup is unavailable.
-    }
   }
 
   Future<void> loadProfile() async {
@@ -372,7 +349,14 @@ class AppState extends ChangeNotifier {
     if (unread.isEmpty) return;
     try {
       await ApiService.markAllNotificationsRead(
-        unread.map((n) => {'id': n.id, 'read': n.read}).toList(),
+        unread
+            .map(
+              (n) => {
+                'id': n.id,
+                'read': n.read,
+              },
+            )
+            .toList(),
       );
       await loadNotifications();
     } catch (error) {

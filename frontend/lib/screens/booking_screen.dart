@@ -25,7 +25,6 @@ class BookingScreen extends StatefulWidget {
     this.initialRequirement,
     this.labOptions = const [],
     this.homeCollectionAvailable = true,
-    this.providerId,
   });
 
   final ServiceType serviceType;
@@ -40,7 +39,6 @@ class BookingScreen extends StatefulWidget {
   final String? initialRequirement;
   final List<String> labOptions;
   final bool homeCollectionAvailable;
-  final String? providerId;
 
   @override
   State<BookingScreen> createState() => _BookingScreenState();
@@ -149,7 +147,6 @@ class _BookingScreenState extends State<BookingScreen> {
       time: _timeSlots[_selectedTime],
       location: locationParts.where((e) => e.trim().isNotEmpty).join(' - '),
       price: widget.price,
-      providerId: widget.providerId,
     );
     setState(() => _isSubmitting = true);
     final Appointment created;
@@ -617,7 +614,7 @@ class _DatePill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         width: 56,
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 9),
         decoration: BoxDecoration(
           gradient: selected
               ? const LinearGradient(
@@ -655,7 +652,7 @@ class _DatePill extends StatelessWidget {
                 letterSpacing: 0.4,
               ),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               '${date.day}',
               style: TextStyle(

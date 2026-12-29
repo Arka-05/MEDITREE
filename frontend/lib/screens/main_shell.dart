@@ -7,19 +7,9 @@ import '../core/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/gradient_icon.dart';
-import 'admin_verification_screen.dart';
 import 'appointments_screen.dart';
-import 'doctor_profile_screen.dart';
-import 'doctors_screen.dart';
-import 'hospital_profile_screen.dart';
-import 'hospitals_screen.dart';
 import 'home_screen.dart';
-import 'nurse_profile_screen.dart';
-import 'nurses_screen.dart';
-import 'pharmacies_screen.dart';
-import 'pharmacy_profile_screen.dart';
 import 'profile_screen.dart';
-import 'provider_onboarding_screen.dart';
 import 'reports_screen.dart';
 import 'services/ambulance_screen.dart';
 import 'services/service_catalog_screen.dart';
@@ -64,22 +54,6 @@ class _MainShellState extends State<MainShell> {
   void _openService(ServiceType type) {
     if (type == ServiceType.ambulance) {
       _pushPage(const AmbulanceScreen());
-      return;
-    }
-    if (type == ServiceType.doctors) {
-      _pushPage(const DoctorsScreen());
-      return;
-    }
-    if (type == ServiceType.hospitals) {
-      _pushPage(const HospitalsScreen());
-      return;
-    }
-    if (type == ServiceType.pharmacy) {
-      _pushPage(const PharmaciesScreen());
-      return;
-    }
-    if (type == ServiceType.nurses) {
-      _pushPage(const NursesScreen());
       return;
     }
     final config = catalogFor(type);
@@ -143,7 +117,7 @@ class _MainShellState extends State<MainShell> {
                       },
                     ),
                     _QuickOption(
-                      title: 'Medical tests',
+                      title: 'Blood test',
                       subtitle: 'Home collection',
                       icon: Icons.bloodtype_rounded,
                       color: const Color(0xFFF43F5E),
@@ -312,44 +286,6 @@ class _MainShellState extends State<MainShell> {
           _openService(ServiceType.ambulance);
         },
         onHelp: _showHelp,
-        onFindDoctors: () {
-          _scaffoldKey.currentState?.closeDrawer();
-          _pushPage(const DoctorsScreen());
-        },
-        onDoctorProfile: state.isDoctor
-            ? () {
-                _scaffoldKey.currentState?.closeDrawer();
-                _pushPage(const DoctorProfileScreen());
-              }
-            : null,
-        onHospitalProfile: state.isHospital
-            ? () {
-                _scaffoldKey.currentState?.closeDrawer();
-                _pushPage(const HospitalProfileScreen());
-              }
-            : null,
-        onPharmacyProfile: state.isPharmacy
-            ? () {
-                _scaffoldKey.currentState?.closeDrawer();
-                _pushPage(const PharmacyProfileScreen());
-              }
-            : null,
-        onNurseProfile: state.isNurse
-            ? () {
-                _scaffoldKey.currentState?.closeDrawer();
-                _pushPage(const NurseProfileScreen());
-              }
-            : null,
-        onProviderRegistration: () {
-          _scaffoldKey.currentState?.closeDrawer();
-          _pushPage(const ProviderOnboardingScreen());
-        },
-        onAdminVerification: state.isAdmin
-            ? () {
-                _scaffoldKey.currentState?.closeDrawer();
-                _pushPage(const AdminVerificationScreen());
-              }
-            : null,
       ),
       body: Column(
         children: [

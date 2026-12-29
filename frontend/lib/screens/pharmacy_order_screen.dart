@@ -4,18 +4,12 @@ import 'package:image_picker/image_picker.dart';
 import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
-import '../core/pharmacy_models.dart';
 import '../services/api_service.dart';
 
 class PharmacyOrderScreen extends StatefulWidget {
-  const PharmacyOrderScreen({
-    super.key,
-    required this.pharmacy,
-    required this.medicine,
-  });
+  const PharmacyOrderScreen({super.key, required this.entry});
 
-  final PharmacyProfile pharmacy;
-  final PharmacyMedicine medicine;
+  final CatalogEntry entry;
 
   @override
   State<PharmacyOrderScreen> createState() => _PharmacyOrderScreenState();
@@ -27,13 +21,13 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   final _notes = TextEditingController();
+  final _rxController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   int _qty = 1;
   bool _prefilled = false;
   bool _isPlacing = false;
   bool _analyzingPrescription = false;
   String? _prescriptionName;
-  String? _prescriptionPath;
   String? _prescriptionError;
   Map<String, dynamic>? _prescriptionResult;
 
@@ -54,6 +48,7 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
     _phone.dispose();
     _address.dispose();
     _notes.dispose();
+    _rxController.dispose();
     super.dispose();
   }
 
@@ -89,7 +84,6 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
       if (picked == null || !mounted) return;
       setState(() {
         _prescriptionName = picked.name;
-        _prescriptionPath = null;
         _prescriptionResult = null;
         _prescriptionError = null;
         _analyzingPrescription = true;
@@ -97,25 +91,17 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
 
       final result = await ApiService.analyzePrescription(
         picked.path,
-        widget.medicine.name,
+        widget.entry.title,
       );
       if (!mounted) return;
-      setState(() {
-        _prescriptionResult = result;
-        _prescriptionName = (result['prescription_name'] ?? picked.name)
-            .toString();
-        _prescriptionPath = (result['storage_path'] ?? '').toString().isEmpty
-            ? null
-            : result['storage_path'].toString();
-      });
+      setState(() => _prescriptionResult = result);
     } catch (e) {
       if (!mounted) return;
       final message = e is ApiException
           ? e.message
           : e.toString().replaceFirst('Exception: ', '');
       setState(() => _prescriptionError = message);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _analyzingPrescription = false);
     }
@@ -123,49 +109,32 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
 
   Future<void> _placeOrder() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final isValidPrescription =
-        _prescriptionResult?['is_valid_prescription'] == true &&
-        _prescriptionPath != null;
-    if (widget.medicine.requiresPrescription && !isValidPrescription) {
+    final isValidPrescription = _prescriptionResult?['is_valid_prescription'] == true;
+    if (widget.entry.requiresPrescription &&
+        (_prescriptionName == null || !isValidPrescription)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Upload and verify a valid prescription before ordering.',
-          ),
+          content: Text('Upload and verify a valid prescription before ordering.'),
         ),
       );
       return;
     }
-    if (!widget.medicine.inStock) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This item is currently out of stock.')),
-      );
-      return;
-    }
-    if (!widget.pharmacy.acceptingOrders) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This pharmacy is not accepting new orders right now.'),
-        ),
-      );
+    if (!widget.entry.inStock) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This item is currently out of stock.')));
       return;
     }
     final order = MedicineOrder(
       id: '',
-      medicineName: widget.medicine.name,
-      price: widget.medicine.priceLabel,
+      medicineName: widget.entry.title,
+      price: widget.entry.price,
       quantity: _qty,
       customerName: _name.text.trim(),
       phone: _phone.text.trim(),
       address: _address.text.trim(),
       date: DateTime.now(),
       status: MedicineOrderStatus.placed,
-      providerId: widget.pharmacy.uid,
-      providerName: widget.pharmacy.displayName,
-      medicineId: widget.medicine.id,
-      prescriptionName: isValidPrescription ? _prescriptionName : null,
-      prescriptionPath: isValidPrescription ? _prescriptionPath : null,
-      requiresPrescription: widget.medicine.requiresPrescription,
+      prescriptionName: _prescriptionName,
+      requiresPrescription: widget.entry.requiresPrescription,
       notes: _notes.text.trim(),
     );
     setState(() => _isPlacing = true);
@@ -176,18 +145,13 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Order placed'),
-          content: Text(
-            '${created.medicineName} (x${created.quantity}) has been placed.\nOrder ID: ${created.id}',
-          ),
+          content: Text('${created.medicineName} (x${created.quantity}) has been placed.\nOrder ID: ${created.id}'),
           actions: [
             FilledButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
                 Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  premiumRoute(const PharmacyOrdersScreen()),
-                );
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const PharmacyOrdersScreen()));
               },
               child: const Text('Track order'),
             ),
@@ -197,8 +161,7 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
     } catch (e) {
       if (!mounted) return;
       final message = e.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _isPlacing = false);
     }
@@ -206,9 +169,7 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pharmacy = widget.pharmacy;
-    final medicine = widget.medicine;
-    final canOrder = medicine.inStock && pharmacy.acceptingOrders;
+    final e = widget.entry;
     return Scaffold(
       appBar: AppBar(title: const Text('Place medicine order')),
       body: Form(
@@ -218,162 +179,39 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: AppShadows.card,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.verified_rounded,
-                        color: AppColors.emerald,
-                        size: 15,
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          pharmacy.displayName,
-                          style: const TextStyle(
-                            color: AppColors.mutedNavy,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: AppShadows.card),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.title, style: const TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(e.medicineInfo ?? e.subtitle, style: const TextStyle(color: AppColors.mutedNavy, fontSize: 12, height: 1.4)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Text(e.price, style: const TextStyle(color: AppColors.emerald, fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 10),
+                  Text(e.inStock ? 'In stock' : 'Out of stock', style: TextStyle(color: e.inStock ? AppColors.emerald : AppColors.danger, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                ]),
+                if (e.requiresPrescription) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    medicine.name,
-                    style: const TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (medicine.description.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      medicine.description,
-                      style: const TextStyle(
-                        color: AppColors.mutedNavy,
-                        fontSize: 12,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Text(
-                        '${medicine.priceLabel} / ${medicine.unitLabel}',
-                        style: const TextStyle(
-                          color: AppColors.emerald,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        medicine.inStock ? 'In stock' : 'Out of stock',
-                        style: TextStyle(
-                          color: medicine.inStock
-                              ? AppColors.emerald
-                              : AppColors.danger,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (medicine.requiresPrescription) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Prescription required for this medicine.',
-                      style: TextStyle(
-                        color: AppColors.danger,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                  if (!pharmacy.acceptingOrders) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'This pharmacy is not accepting new orders right now.',
-                      style: TextStyle(
-                        color: AppColors.danger,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                  const Text('Prescription required for this medicine.', style: TextStyle(color: AppColors.danger, fontSize: 11.5, fontWeight: FontWeight.w700)),
                 ],
-              ),
+              ]),
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                const Text(
-                  'Quantity',
-                  style: TextStyle(
-                    color: AppColors.ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                Text(
-                  '$_qty',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                IconButton(
-                  onPressed: _qty < 10 ? () => setState(() => _qty++) : null,
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-              ],
-            ),
+            Row(children: [
+              const Text('Quantity', style: TextStyle(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              IconButton(onPressed: _qty > 1 ? () => setState(() => _qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
+              Text('$_qty', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              IconButton(onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add_circle_outline)),
+            ]),
             const SizedBox(height: 8),
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Full name'),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
-            ),
+            TextFormField(controller: _name, decoration: const InputDecoration(labelText: 'Full name'), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _phone,
-              decoration: const InputDecoration(labelText: 'Phone number'),
-              keyboardType: TextInputType.phone,
-              validator: (v) => (v == null || v.trim().length < 10)
-                  ? 'Enter valid phone'
-                  : null,
-            ),
+            TextFormField(controller: _phone, decoration: const InputDecoration(labelText: 'Phone number'), validator: (v) => (v == null || v.trim().length < 10) ? 'Enter valid phone' : null),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _address,
-              decoration: const InputDecoration(labelText: 'Delivery address'),
-              maxLines: 2,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
-            ),
+            TextFormField(controller: _address, decoration: const InputDecoration(labelText: 'Delivery address'), maxLines: 2, validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _notes,
-              decoration: const InputDecoration(labelText: 'Notes (optional)'),
-              maxLines: 2,
-            ),
+            TextFormField(controller: _notes, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
             const SizedBox(height: 14),
             OutlinedButton.icon(
               onPressed: _analyzingPrescription ? null : _pickPrescription,
@@ -388,13 +226,11 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
                 _analyzingPrescription
                     ? 'Analyzing prescription...'
                     : (_prescriptionName == null
-                          ? 'Upload prescription (if required)'
-                          : 'Prescription: $_prescriptionName'),
+                        ? 'Upload prescription (if required)'
+                        : 'Prescription: $_prescriptionName'),
               ),
             ),
-            if (_analyzingPrescription ||
-                _prescriptionError != null ||
-                _prescriptionResult != null) ...[
+            if (_analyzingPrescription || _prescriptionError != null || _prescriptionResult != null) ...[
               const SizedBox(height: 10),
               _PrescriptionResultCard(
                 isLoading: _analyzingPrescription,
@@ -405,33 +241,17 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.aquaMist,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
-              ),
+              decoration: BoxDecoration(color: AppColors.aquaMist, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
               child: const Text(
-                'Medicine sales follow applicable prescription and pharmacy regulations. Prescription medicines are dispensed only against a valid prescription. No online payment is collected in the app.',
-                style: TextStyle(
-                  color: AppColors.mutedNavy,
-                  fontSize: 11,
-                  height: 1.4,
-                  fontWeight: FontWeight.w500,
-                ),
+                'Medicine sales follow applicable prescription and pharmacy regulations. Prescription medicines are dispensed only against a valid prescription.',
+                style: TextStyle(color: AppColors.mutedNavy, fontSize: 11, height: 1.4, fontWeight: FontWeight.w500),
               ),
             ),
             const SizedBox(height: 18),
             FilledButton(
-              onPressed: canOrder && !_isPlacing ? () => _placeOrder() : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.emerald,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: Text(
-                _isPlacing
-                    ? 'Placing order...'
-                    : (canOrder ? 'Place order' : 'Ordering unavailable'),
-              ),
+              onPressed: e.inStock && !_isPlacing ? () => _placeOrder() : null,
+              style: FilledButton.styleFrom(backgroundColor: AppColors.emerald, padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: Text(_isPlacing ? 'Placing order...' : (e.inStock ? 'Place order' : 'Out of stock')),
             ),
           ],
         ),
@@ -509,125 +329,63 @@ class _PharmacyOrdersScreenState extends State<PharmacyOrdersScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.muted),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: _load, child: const Text('Retry')),
-                  ],
-                ),
-              ),
-            )
-          : orders.isEmpty
-          ? const Center(
-              child: Text(
-                'No medicine orders yet.',
-                style: TextStyle(color: AppColors.muted),
-              ),
-            )
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                itemCount: orders.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final o = orders[index];
-                  final canCancel =
-                      o.status != MedicineOrderStatus.delivered &&
-                      o.status != MedicineOrderStatus.cancelled;
-                  return Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: AppShadows.card,
-                    ),
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                o.medicineName,
-                                style: const TextStyle(
-                                  color: AppColors.ink,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            _StatusChip(status: o.status),
-                          ],
-                        ),
-                        if (o.providerName.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            o.providerName,
-                            style: const TextStyle(
-                              color: AppColors.emerald,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Text(
-                          'Qty: ${o.quantity} • ${o.price} • ${o.id}',
-                          style: const TextStyle(
-                            color: AppColors.mutedNavy,
-                            fontSize: 11,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          o.address,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 10.5,
-                          ),
-                        ),
-                        if (o.prescriptionName != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'Prescription: ${o.prescriptionName}',
-                            style: const TextStyle(
-                              color: AppColors.emerald,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        _OrderTracker(status: o.status),
-                        if (canCancel)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () => _cancel(o),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.danger,
-                              ),
-                              child: const Text('Cancel order'),
-                            ),
-                          ),
+                        Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+                        const SizedBox(height: 12),
+                        FilledButton(onPressed: _load, child: const Text('Retry')),
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
+                  ),
+                )
+              : orders.isEmpty
+                  ? const Center(child: Text('No medicine orders yet.', style: TextStyle(color: AppColors.muted)))
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                        itemCount: orders.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final o = orders[index];
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: AppShadows.card),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Expanded(child: Text(o.medicineName, style: const TextStyle(color: AppColors.ink, fontSize: 13.5, fontWeight: FontWeight.w800))),
+                                _StatusChip(status: o.status),
+                              ]),
+                              const SizedBox(height: 4),
+                              Text('Qty: ${o.quantity} • ${o.price} • ${o.id}', style: const TextStyle(color: AppColors.mutedNavy, fontSize: 11)),
+                              const SizedBox(height: 4),
+                              Text(o.address, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 10.5)),
+                              if (o.prescriptionName != null) ...[
+                                const SizedBox(height: 4),
+                                Text('Prescription: ${o.prescriptionName}', style: const TextStyle(color: AppColors.emerald, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                              ],
+                              const SizedBox(height: 10),
+                              _OrderTracker(status: o.status),
+                              if (o.status == MedicineOrderStatus.placed)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: () => _cancel(o),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.danger,
+                                    ),
+                                    child: const Text('Cancel order'),
+                                  ),
+                                ),
+                            ]),
+                          );
+                        },
+                      ),
+                    ),
     );
   }
 }
@@ -682,11 +440,7 @@ class _PrescriptionResultCard extends StatelessWidget {
         ),
         child: Text(
           error!,
-          style: const TextStyle(
-            color: AppColors.danger,
-            fontSize: 12,
-            height: 1.4,
-          ),
+          style: const TextStyle(color: AppColors.danger, fontSize: 12, height: 1.4),
         ),
       );
     }
@@ -700,10 +454,7 @@ class _PrescriptionResultCard extends StatelessWidget {
     final summary = (data['summary'] ?? '').toString().trim();
     final medsRaw = data['medicines_found'];
     final meds = medsRaw is List
-        ? medsRaw
-              .map((e) => e.toString())
-              .where((e) => e.trim().isNotEmpty)
-              .toList()
+        ? medsRaw.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList()
         : <String>[];
     final badgeColor = isValid ? AppColors.emerald : AppColors.warning;
     final badgeText = isValid ? 'Valid prescription' : 'Not verified';
@@ -756,10 +507,7 @@ class _PrescriptionResultCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          _ResultRow(
-            label: 'Doctor/clinic',
-            value: doctor.isEmpty ? 'Not detected' : doctor,
-          ),
+          _ResultRow(label: 'Doctor/clinic', value: doctor.isEmpty ? 'Not detected' : doctor),
           const SizedBox(height: 4),
           _ResultRow(
             label: 'Medicines found',
@@ -769,11 +517,7 @@ class _PrescriptionResultCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               summary,
-              style: const TextStyle(
-                color: AppColors.mutedNavy,
-                fontSize: 11,
-                height: 1.4,
-              ),
+              style: const TextStyle(color: AppColors.mutedNavy, fontSize: 11, height: 1.4),
             ),
           ],
         ],
@@ -791,19 +535,9 @@ class _ResultRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return RichText(
       text: TextSpan(
-        style: const TextStyle(
-          color: AppColors.mutedNavy,
-          fontSize: 11,
-          height: 1.35,
-        ),
+        style: const TextStyle(color: AppColors.mutedNavy, fontSize: 11, height: 1.35),
         children: [
-          TextSpan(
-            text: '$label: ',
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
-          ),
+          TextSpan(text: '$label: ', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
           TextSpan(text: value),
         ],
       ),
@@ -824,18 +558,8 @@ class _StatusChip extends StatelessWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        status.label,
-        style: TextStyle(
-          color: color,
-          fontSize: 9.5,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+      child: Text(status.label, style: TextStyle(color: color, fontSize: 9.5, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -853,36 +577,17 @@ class _OrderTracker extends StatelessWidget {
       MedicineOrderStatus.delivered,
     ];
     final current = steps.indexOf(status);
-    return Row(
-      children: [
-        for (var i = 0; i < steps.length; i++) ...[
-          Expanded(
-            child: Column(
-              children: [
-                Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: i <= current ? AppColors.emerald : AppColors.border,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  steps[i].label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: TextStyle(
-                    color: i <= current ? AppColors.ink : AppColors.subtle,
-                    fontSize: 7.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (i != steps.length - 1) const SizedBox(width: 4),
-        ],
+    return Row(children: [
+      for (var i = 0; i < steps.length; i++) ...[
+        Expanded(
+          child: Column(children: [
+            Container(height: 4, decoration: BoxDecoration(color: i <= current ? AppColors.emerald : AppColors.border, borderRadius: BorderRadius.circular(4))),
+            const SizedBox(height: 4),
+            Text(steps[i].label, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(color: i <= current ? AppColors.ink : AppColors.subtle, fontSize: 7.5, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+        if (i != steps.length - 1) const SizedBox(width: 4),
       ],
-    );
+    ]);
   }
 }

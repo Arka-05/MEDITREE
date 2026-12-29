@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_models.dart';
 import '../../core/app_state.dart';
+import '../../core/app_data.dart';
 import '../../core/app_theme.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/gradient_icon.dart';
 import '../../widgets/section_header.dart';
 import '../booking_screen.dart';
-import '../doctors_screen.dart';
-import '../hospitals_screen.dart';
-import '../nurses_screen.dart';
-import '../pharmacies_screen.dart';
+import '../pharmacy_order_screen.dart';
 import '../reports_screen.dart';
 
 class ServiceCatalogScreen extends StatefulWidget {
@@ -212,6 +211,8 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
 
   void _openBookingHistory() {
     final isDoctor = widget.config.type == ServiceType.doctors;
+    final isHospital = widget.config.type == ServiceType.hospitals;
+    final isNurse = widget.config.type == ServiceType.nurses;
     final isTest = widget.config.type == ServiceType.tests;
     Navigator.of(context).push(
       premiumRoute(
@@ -219,10 +220,209 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
           serviceType: widget.config.type,
           title: isDoctor
               ? 'Doctor booking history'
+              : isHospital
+              ? 'Hospital booking history'
+              : isNurse
+              ? 'Nursing booking status'
               : isTest
               ? 'Test booking history'
               : 'Booking history',
         ),
+      ),
+    );
+  }
+
+  void _openNurseDetails(CatalogEntry entry) {
+    final config = widget.config;
+    String? selectedSlot = entry.availableSlots.isNotEmpty
+        ? entry.availableSlots.first
+        : null;
+    String? selectedRequirement = entry.serviceOptions.isNotEmpty
+        ? entry.serviceOptions.first
+        : null;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      GradientIcon(
+                        icon: entry.icon,
+                        primary: config.primary,
+                        secondary: config.secondary,
+                        size: 52,
+                        radius: 16,
+                        glow: false,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.title,
+                              style: const TextStyle(
+                                color: AppColors.ink,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              entry.subtitle,
+                              style: const TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        entry.price,
+                        style: TextStyle(
+                          color: config.primary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  _DetailLine(
+                    label: 'Experience',
+                    value: entry.experience ?? '-',
+                  ),
+                  _DetailLine(
+                    label: 'Contact',
+                    value: entry.contactNumber ?? 'Available after assignment',
+                  ),
+                  _DetailLine(
+                    label: 'Rating',
+                    value: entry.rating > 0
+                        ? '${entry.rating.toStringAsFixed(1)} / 5.0'
+                        : '-',
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Service requirements',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final s in entry.serviceOptions)
+                        ChoiceChip(
+                          label: Text(s),
+                          selected: selectedRequirement == s,
+                          onSelected: (_) =>
+                              setSheetState(() => selectedRequirement = s),
+                          selectedColor: config.primary.withValues(alpha: 0.12),
+                          labelStyle: TextStyle(
+                            color: selectedRequirement == s
+                                ? config.primary
+                                : AppColors.mutedNavy,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          side: BorderSide(
+                            color: selectedRequirement == s
+                                ? config.primary
+                                : AppColors.border,
+                          ),
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Available time slots',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final slot in entry.availableSlots)
+                        ChoiceChip(
+                          label: Text(slot),
+                          selected: selectedSlot == slot,
+                          onSelected: (_) =>
+                              setSheetState(() => selectedSlot = slot),
+                          selectedColor: config.primary.withValues(alpha: 0.12),
+                          labelStyle: TextStyle(
+                            color: selectedSlot == slot
+                                ? config.primary
+                                : AppColors.mutedNavy,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          side: BorderSide(
+                            color: selectedSlot == slot
+                                ? config.primary
+                                : AppColors.border,
+                          ),
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: entry.contactNumber == null
+                              ? null
+                              : () => _callNumber(entry.contactNumber!),
+                          icon: const Icon(Icons.call_rounded, size: 16),
+                          label: const Text('Contact'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _openBooking(
+                              entry,
+                              initialTime: selectedSlot,
+                              initialRequirement: selectedRequirement,
+                            );
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: config.primary,
+                          ),
+                          child: const Text('Request service'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -392,22 +592,354 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
     );
   }
 
+  void _openPharmacyDetails(CatalogEntry entry) {
+    final config = widget.config;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  GradientIcon(
+                    icon: entry.icon,
+                    primary: config.primary,
+                    secondary: config.secondary,
+                    size: 52,
+                    radius: 16,
+                    glow: false,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          entry.title,
+                          style: const TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          entry.price,
+                          style: TextStyle(
+                            color: config.primary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                entry.medicineInfo ?? entry.subtitle,
+                style: const TextStyle(
+                  color: AppColors.mutedNavy,
+                  fontSize: 12.5,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _DetailLine(
+                label: 'Availability',
+                value: entry.inStock ? 'In stock' : 'Out of stock',
+              ),
+              _DetailLine(
+                label: 'Prescription',
+                value: entry.requiresPrescription
+                    ? 'Required (valid prescription)'
+                    : 'Not required',
+              ),
+              _DetailLine(label: 'Unit', value: entry.unitLabel ?? 'Item'),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.aquaMist,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  'Prescription medicines are dispensed only against a valid prescription, as per applicable pharmacy regulations.',
+                  style: TextStyle(
+                    color: AppColors.mutedNavy,
+                    fontSize: 10.5,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: !entry.inStock
+                      ? null
+                      : () {
+                          Navigator.pop(sheetContext);
+                          Navigator.of(context).push(
+                            premiumRoute(PharmacyOrderScreen(entry: entry)),
+                          );
+                        },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: config.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(entry.inStock ? 'Place order' : 'Out of stock'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMap(String address) async {
+    final uri = Uri.https('www.openstreetmap.org', '/search', {
+      'query': address,
+    });
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _callNumber(String number) async {
+    final uri = Uri(scheme: 'tel', path: number.replaceAll(' ', ''));
+    await launchUrl(uri);
+  }
+
+  void _openHospitalDetails(CatalogEntry entry) {
+    final config = widget.config;
+    final doctors = entry.associatedDoctors
+        .map(
+          (name) => doctorCatalog.entries
+              .where((d) => d.title == name)
+              .cast<CatalogEntry?>()
+              .firstWhere((e) => e != null, orElse: () => null),
+        )
+        .whereType<CatalogEntry>()
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    GradientIcon(
+                      icon: entry.icon,
+                      primary: config.primary,
+                      secondary: config.secondary,
+                      size: 52,
+                      radius: 16,
+                      glow: false,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.title,
+                            style: const TextStyle(
+                              color: AppColors.ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            entry.subtitle,
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _DetailLine(label: 'Address', value: entry.address ?? '-'),
+                _DetailLine(
+                  label: 'Contact',
+                  value: entry.contactNumber ?? '-',
+                ),
+                _DetailLine(
+                  label: 'Distance',
+                  value: entry.distanceKm != null
+                      ? '${entry.distanceKm!.toStringAsFixed(1)} km away'
+                      : '-',
+                ),
+                _DetailLine(
+                  label: 'Rating',
+                  value: entry.rating > 0
+                      ? '${entry.rating.toStringAsFixed(1)} / 5.0'
+                      : '-',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Facilities',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final f in entry.facilities)
+                      AppChip(label: f, color: config.primary, dense: true),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: entry.contactNumber == null
+                            ? null
+                            : () => _callNumber(entry.contactNumber!),
+                        icon: const Icon(Icons.call_rounded, size: 16),
+                        label: const Text('Call'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: entry.address == null
+                            ? null
+                            : () => _openMap(entry.address!),
+                        icon: const Icon(Icons.map_outlined, size: 16),
+                        label: const Text('Map'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Associated doctors',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (doctors.isEmpty)
+                  const Text(
+                    'Doctor information will be available soon.',
+                    style: TextStyle(color: AppColors.muted, fontSize: 11.5),
+                  )
+                else
+                  ...doctors.map(
+                    (d) => Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  d.title,
+                                  style: const TextStyle(
+                                    color: AppColors.ink,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${d.specialization ?? ''} • ${d.price}',
+                                  style: const TextStyle(
+                                    color: AppColors.mutedNavy,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _openBooking(
+                                d,
+                                initialTime: d.availableSlots.isNotEmpty
+                                    ? d.availableSlots.first
+                                    : null,
+                              );
+                            },
+                            child: const Text('Book'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _openBooking(entry);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: config.primary,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text('Request appointment'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final config = widget.config;
-    if (config.type == ServiceType.doctors) {
-      return const DoctorsScreen();
-    }
-    if (config.type == ServiceType.hospitals) {
-      return const HospitalsScreen();
-    }
-    if (config.type == ServiceType.pharmacy) {
-      return const PharmaciesScreen();
-    }
-    if (config.type == ServiceType.nurses) {
-      return const NursesScreen();
-    }
     final isDoctor = config.type == ServiceType.doctors;
+    final isHospital = config.type == ServiceType.hospitals;
+    final isPharmacy = config.type == ServiceType.pharmacy;
+    final isNurse = config.type == ServiceType.nurses;
     final isTest = config.type == ServiceType.tests;
     final selectedLabel = config.filters[_selectedFilter];
     final query = _searchController.text.trim().toLowerCase();
@@ -417,11 +949,16 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
           entry.tags.contains(selectedLabel) ||
           entry.specialization == selectedLabel;
       final haystack =
-          '${entry.title} ${entry.subtitle} ${entry.specialization ?? ''} ${entry.qualification ?? ''} ${entry.address ?? ''} ${entry.facilities.join(' ')} ${entry.medicineInfo ?? ''} ${entry.serviceOptions.join(' ')} ${entry.availableLabs.join(' ')} ${entry.tags.join(' ')}'
+          '${entry.title} ${entry.subtitle} ${entry.specialization ?? ''} ${entry.qualification ?? ''} ${entry.address ?? ''} ${entry.facilities.join(' ')} ${entry.associatedDoctors.join(' ')} ${entry.medicineInfo ?? ''} ${entry.serviceOptions.join(' ')} ${entry.availableLabs.join(' ')} ${entry.tags.join(' ')}'
               .toLowerCase();
       final matchesQuery = query.isEmpty || haystack.contains(query);
       return matchesFilter && matchesQuery;
     }).toList();
+    if (isHospital) {
+      entries.sort(
+        (a, b) => (a.distanceKm ?? 999).compareTo(b.distanceKm ?? 999),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -439,16 +976,32 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                   SectionHeader(
                     title: isDoctor
                         ? 'Find a doctor'
+                        : isHospital
+                        ? 'Nearby hospitals'
+                        : isPharmacy
+                        ? 'Find medicines'
+                        : isNurse
+                        ? 'Find nursing professionals'
                         : isTest
-                        ? 'Find medical tests'
+                        ? 'Find blood tests'
                         : 'Available care',
                     subtitle: isDoctor
                         ? 'Search, compare and book specialists'
+                        : isHospital
+                        ? 'Sorted by nearest distance'
+                        : isPharmacy
+                        ? 'Search medicines and place orders'
+                        : isNurse
+                        ? 'Request home nursing care and track status'
                         : isTest
                         ? 'Search tests, compare prices and book labs'
                         : 'Verified providers near you',
-                    actionLabel: (isDoctor || isTest) ? 'History' : null,
-                    onAction: (isDoctor || isTest) ? _openBookingHistory : null,
+                    actionLabel: (isDoctor || isHospital || isNurse || isTest)
+                        ? 'History'
+                        : null,
+                    onAction: (isDoctor || isHospital || isNurse || isTest)
+                        ? _openBookingHistory
+                        : null,
                   ),
                   if (isTest) ...[
                     const SizedBox(height: 6),
@@ -463,7 +1016,11 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                       ),
                     ),
                   ],
-                  if (isDoctor || isTest) ...[
+                  if (isDoctor ||
+                      isHospital ||
+                      isPharmacy ||
+                      isNurse ||
+                      isTest) ...[
                     const SizedBox(height: 12),
                     TextField(
                       controller: _searchController,
@@ -471,7 +1028,13 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                       decoration: InputDecoration(
                         hintText: isDoctor
                             ? 'Search doctors or specialization'
-                            : 'Search medical tests and diagnostics',
+                            : isHospital
+                            ? 'Search hospitals, facilities, doctors'
+                            : isPharmacy
+                            ? 'Search medicines or health needs'
+                            : isNurse
+                            ? 'Search nurses or care needs'
+                            : 'Search blood tests and other tests',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: query.isEmpty
                             ? null
@@ -515,9 +1078,18 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                           config: config,
                           onBook: () => isDoctor
                               ? _openDoctorDetails(entry)
+                              : isHospital
+                              ? _openHospitalDetails(entry)
+                              : isPharmacy
+                              ? _openPharmacyDetails(entry)
+                              : isNurse
+                              ? _openNurseDetails(entry)
                               : isTest
                               ? _openTestDetails(entry)
                               : _openBooking(entry),
+                          onSecondary: isHospital
+                              ? () => _openBooking(entry)
+                              : null,
                         ),
                       ),
                     ),
@@ -696,15 +1268,20 @@ class _CatalogCard extends StatelessWidget {
     required this.entry,
     required this.config,
     required this.onBook,
+    this.onSecondary,
   });
 
   final CatalogEntry entry;
   final ServiceCatalogConfig config;
   final VoidCallback onBook;
+  final VoidCallback? onSecondary;
 
   @override
   Widget build(BuildContext context) {
     final isDoctor = config.type == ServiceType.doctors;
+    final isHospital = config.type == ServiceType.hospitals;
+    final isPharmacy = config.type == ServiceType.pharmacy;
+    final isNurse = config.type == ServiceType.nurses;
     final isTest = config.type == ServiceType.tests;
     return Container(
       padding: const EdgeInsets.all(15),
@@ -816,6 +1393,72 @@ class _CatalogCard extends StatelessWidget {
                   : 'Slots: ${entry.availableSlots.take(2).join(', ')}',
             ),
           ],
+          if (isHospital) ...[
+            const SizedBox(height: 10),
+            _InfoRow(
+              icon: Icons.location_on_outlined,
+              text: entry.address ?? 'Address unavailable',
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              icon: Icons.call_outlined,
+              text: entry.contactNumber ?? 'Contact unavailable',
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              icon: Icons.local_hospital_outlined,
+              text: entry.facilities.isEmpty
+                  ? 'Facilities info unavailable'
+                  : 'Facilities: ${entry.facilities.take(3).join(', ')}',
+            ),
+            if (entry.associatedDoctors.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _InfoRow(
+                icon: Icons.medical_services_outlined,
+                text: 'Doctors: ${entry.associatedDoctors.take(2).join(', ')}',
+              ),
+            ],
+          ],
+          if (isPharmacy) ...[
+            const SizedBox(height: 10),
+            _InfoRow(
+              icon: Icons.info_outline_rounded,
+              text: entry.medicineInfo ?? entry.subtitle,
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              icon: entry.inStock
+                  ? Icons.check_circle_outline
+                  : Icons.cancel_outlined,
+              text: entry.inStock ? 'Available / In stock' : 'Out of stock',
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              icon: Icons.receipt_long_outlined,
+              text: entry.requiresPrescription
+                  ? 'Prescription required'
+                  : 'No prescription required',
+            ),
+          ],
+          if (isNurse) ...[
+            const SizedBox(height: 10),
+            _InfoRow(
+              icon: Icons.work_history_outlined,
+              text: entry.experience ?? entry.subtitle,
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              icon: Icons.home_repair_service_outlined,
+              text: entry.serviceOptions.isEmpty
+                  ? 'Home nursing services'
+                  : 'Services: ${entry.serviceOptions.take(2).join(', ')}',
+            ),
+            const SizedBox(height: 4),
+            _InfoRow(
+              icon: Icons.call_outlined,
+              text: entry.contactNumber ?? 'Contact after assignment',
+            ),
+          ],
           if (isTest) ...[
             const SizedBox(height: 10),
             _InfoRow(
@@ -853,6 +1496,20 @@ class _CatalogCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (isHospital && onSecondary != null) ...[
+                TextButton(
+                  onPressed: onSecondary,
+                  child: Text(
+                    config.actionLabel,
+                    style: TextStyle(
+                      color: config.primary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               Material(
                 color: config.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(11),
@@ -870,6 +1527,12 @@ class _CatalogCard extends StatelessWidget {
                         Text(
                           isDoctor
                               ? 'View & Book'
+                              : isHospital
+                              ? 'View / Request'
+                              : isPharmacy
+                              ? 'View / Order'
+                              : isNurse
+                              ? 'View / Request'
                               : isTest
                               ? 'View / Book'
                               : config.actionLabel,
@@ -1081,6 +1744,7 @@ class _BookingHistoryScreen extends StatelessWidget {
     final appointments = AppScope.of(context).appointments
         .where((a) => a.service == serviceType)
         .toList();
+    final isNurse = serviceType == ServiceType.nurses;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: appointments.isEmpty
@@ -1100,6 +1764,12 @@ class _BookingHistoryScreen extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final a = appointments[index];
+                final nurse = isNurse
+                    ? nurseCatalog.entries
+                          .where((e) => e.title == a.title)
+                          .cast<CatalogEntry?>()
+                          .firstWhere((e) => e != null, orElse: () => null)
+                    : null;
                 return Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -1152,6 +1822,38 @@ class _BookingHistoryScreen extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      if (isNurse) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          a.location,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: nurse?.contactNumber == null
+                                ? null
+                                : () async {
+                                    final uri = Uri(
+                                      scheme: 'tel',
+                                      path: nurse!.contactNumber!.replaceAll(
+                                        ' ',
+                                        '',
+                                      ),
+                                    );
+                                    await launchUrl(uri);
+                                  },
+                            icon: const Icon(Icons.call_rounded, size: 15),
+                            label: const Text('Contact professional'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 );
