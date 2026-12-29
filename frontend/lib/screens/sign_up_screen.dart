@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
+import '../core/auth_preferences.dart';
 import '../services/api_service.dart';
 import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
@@ -16,7 +17,13 @@ import '../widgets/auth/meditree_logo.dart';
 import 'main_shell.dart';
 
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key});
+  const SignUpScreen({super.key, this.createAccount});
+
+  final Future<void> Function({
+    required String name,
+    required String email,
+    required String password,
+  })? createAccount;
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -123,9 +130,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     setState(() => _isSubmitting = true);
     try {
-      final credential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(email: email, password: password);
-      await credential.user?.updateDisplayName(name);
+      if (widget.createAccount != null) {
+        await widget.createAccount!(
+          name: name,
+          email: email,
+          password: password,
+        );
+      } else {
+        final credential = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(email: email, password: password);
+        await credential.user?.updateDisplayName(name);
+      }
+      if (!mounted) return;
+      await AuthPreferences.save(rememberMe: true, email: email);
+      if (!mounted) return;
       try {
         await ApiService.updateProfile({
           'name': name,

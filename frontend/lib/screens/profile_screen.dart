@@ -4,13 +4,16 @@ import 'package:flutter/material.dart';
 import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
+import '../core/auth_preferences.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/gradient_button.dart';
 import 'edit_profile_screen.dart';
 import 'login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.signOut});
+
+  final Future<void> Function()? signOut;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -25,7 +28,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final navigator = Navigator.of(context, rootNavigator: true);
     setState(() => _isSigningOut = true);
     try {
-      await FirebaseAuth.instance.signOut();
+      await AuthPreferences.clear();
+      if (!context.mounted) return;
+      if (widget.signOut != null) {
+        await widget.signOut!();
+      } else {
+        await FirebaseAuth.instance.signOut();
+      }
+      if (!context.mounted) return;
       state.clear();
       navigator.pushAndRemoveUntil(
         premiumRoute(const LoginScreen()),

@@ -1,7 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:emergency_app/core/app_state.dart';
+import 'package:emergency_app/core/auth_preferences.dart';
 import 'package:emergency_app/screens/forgot_password_screen.dart';
 import 'package:emergency_app/screens/login_screen.dart';
 import 'package:emergency_app/screens/main_shell.dart';
@@ -11,6 +14,8 @@ import 'package:emergency_app/widgets/auth/auth_decorations.dart';
 import 'package:emergency_app/widgets/auth/auth_stethoscope_illustration.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   const phoneSmall = Size(360, 640);
   const phoneLarge = Size(390, 844);
 
@@ -42,7 +47,14 @@ void main() {
     tester.platformDispatcher.clearTextScaleFactorTestValue();
   }
 
-  Future<void> pumpLogin(WidgetTester tester, {double keyboardInset = 0}) async {
+  Future<void> pumpLogin(
+    WidgetTester tester, {
+    double keyboardInset = 0,
+    Future<void> Function({
+      required String email,
+      required String password,
+    })? signIn,
+  }) async {
     await tester.pumpWidget(
       AppScope(
         state: AppState(),
@@ -52,7 +64,7 @@ void main() {
               data: MediaQuery.of(context).copyWith(
                 viewInsets: EdgeInsets.only(bottom: keyboardInset),
               ),
-              child: const LoginScreen(),
+              child: LoginScreen(signIn: signIn),
             ),
           ),
         ),
@@ -76,14 +88,14 @@ void main() {
     expect(find.byType(AuthCard), findsOneWidget);
     expect(find.text('Welcome Back!'), findsOneWidget);
     expect(find.text('Sign in to continue your care journey'), findsOneWidget);
-    expect(find.text('Email Address or Phone Number'), findsOneWidget);
+    expect(find.text('Email Address'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
     expect(find.byType(Checkbox), findsOneWidget);
     expect(find.text('Remember Me'), findsOneWidget);
     expect(find.text('Forgot Password?'), findsOneWidget);
     expect(find.text('Login →'), findsOneWidget);
-    expect(find.text('Demo mode — authentication is simulated'), findsOneWidget);
+    expect(find.text('Use the email address you registered with.'), findsOneWidget);
     expect(find.text('or'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text("Don't have an account?"), findsOneWidget);
@@ -131,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Email address or phone number is required'),
+      find.text('Email address is required'),
       findsOneWidget,
     );
     expect(find.text('Password is required'), findsOneWidget);
@@ -153,7 +165,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Enter a valid email address or phone number'),
+      find.text('Enter a valid email address'),
       findsOneWidget,
     );
     expect(find.byType(MainShell), findsNothing);
@@ -185,7 +197,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Email address or phone number is required'),
+      find.text('Email address is required'),
       findsOneWidget,
     );
 
@@ -196,49 +208,106 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Email address or phone number is required'),
+      find.text('Email address is required'),
       findsNothing,
     );
   });
 
-  testWidgets('valid email credentials show demo feedback and enter the app', (
+  testWidgets('remembered sign in persists the email and enters the app', (
     tester,
   ) async {
     await configureSurface(tester, size: phoneLarge);
     addTearDown(() => resetSurface(tester));
 
-    await pumpLogin(tester);
+    final credentials = <(String, String)>[];
+    await pumpLogin(
+      tester,
+      signIn: ({required String email, required String password}) async {
+        credentials.add((email, password));
+      },
+    );
     await tester.enterText(
       find.byKey(const Key('login-email')),
       'care@meditree.app',
     );
     await tester.enterText(find.byKey(const Key('login-password')), 'secret123');
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Login →'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Demo login successful — opening your care dashboard'),
-      findsOneWidget,
-    );
+    expect(credentials, [('care@meditree.app', 'secret123')]);
+    expect(await AuthPreferences.rememberMe(), isTrue);
+    expect(await AuthPreferences.savedEmail(), 'care@meditree.app');
+    expect(find.text('Signed in successfully.'), findsOneWidget);
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.byType(LoginScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('valid phone credentials enter the app', (tester) async {
+  testWidgets('sign in without remember me clears the saved email', (
+    tester,
+  ) async {
     await configureSurface(tester, size: phoneLarge);
     addTearDown(() => resetSurface(tester));
 
-    await pumpLogin(tester);
-    await tester.enterText(
-      find.byKey(const Key('login-email')),
-      '+91 98765 43210',
+    SharedPreferences.setMockInitialValues({
+      'remember_me': true,
+      'saved_email': 'old@meditree.app',
+    });
+    await pumpLogin(
+      tester,
+      signIn: ({required String email, required String password}) async {},
     );
+    expect(
+      tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('login-email')),
+          matching: find.byType(TextField),
+        ),
+      ).controller!.text,
+      'old@meditree.app',
+    );
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('login-password')), 'secret123');
     await tester.tap(find.text('Login →'));
     await tester.pumpAndSettle();
 
+    expect(await AuthPreferences.rememberMe(), isFalse);
+    expect(await AuthPreferences.savedEmail(), isNull);
     expect(find.byType(MainShell), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed sign in shows error without persisting preferences', (
+    tester,
+  ) async {
+    await configureSurface(tester, size: phoneLarge);
+    addTearDown(() => resetSurface(tester));
+
+    await pumpLogin(
+      tester,
+      signIn: ({required String email, required String password}) async {
+        throw FirebaseAuthException(code: 'invalid-credential');
+      },
+    );
+    await tester.enterText(
+      find.byKey(const Key('login-email')),
+      'care@meditree.app',
+    );
+    await tester.enterText(find.byKey(const Key('login-password')), 'secret123');
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Login →'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Incorrect email or password.'), findsOneWidget);
+    expect(await AuthPreferences.rememberMe(), isFalse);
+    expect(await AuthPreferences.savedEmail(), isNull);
+    expect(find.byType(MainShell), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

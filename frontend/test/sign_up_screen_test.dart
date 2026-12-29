@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:emergency_app/core/app_state.dart';
+import 'package:emergency_app/core/auth_preferences.dart';
 import 'package:emergency_app/screens/login_screen.dart';
 import 'package:emergency_app/screens/sign_up_screen.dart';
 import 'package:emergency_app/widgets/auth/auth_card.dart';
@@ -9,6 +11,8 @@ import 'package:emergency_app/widgets/auth/auth_decorations.dart';
 import 'package:emergency_app/widgets/auth/auth_stethoscope_illustration.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   const phoneSmall = Size(360, 640);
   const phoneLarge = Size(390, 844);
 
@@ -43,6 +47,11 @@ void main() {
   Future<void> pumpSignUp(
     WidgetTester tester, {
     double keyboardInset = 0,
+    Future<void> Function({
+      required String name,
+      required String email,
+      required String password,
+    })? createAccount,
   }) async {
     await tester.pumpWidget(
       AppScope(
@@ -52,7 +61,7 @@ void main() {
             builder: (context) => MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(viewInsets: EdgeInsets.only(bottom: keyboardInset)),
-              child: const SignUpScreen(),
+              child: SignUpScreen(createAccount: createAccount),
             ),
           ),
         ),
@@ -242,18 +251,33 @@ void main() {
     expect(find.byType(SignUpScreen), findsNothing);
   });
 
-  testWidgets('valid registration returns to the login screen', (tester) async {
+  testWidgets('valid registration enters the app and remembers the user', (
+    tester,
+  ) async {
     await configureSurface(tester, size: phoneLarge);
     addTearDown(() => resetSurface(tester));
 
-    await pumpSignUp(tester);
+    final created = <(String, String, String)>[];
+    await pumpSignUp(
+      tester,
+      createAccount: ({
+        required String name,
+        required String email,
+        required String password,
+      }) async {
+        created.add((name, email, password));
+      },
+    );
     await fillForm(tester);
     await tester.ensureVisible(find.text('Sign Up →'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign Up →'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(created, [('Aritra Sen', 'care@meditree.app', 'secret123')]);
+    expect(await AuthPreferences.rememberMe(), isTrue);
+    expect(await AuthPreferences.savedEmail(), 'care@meditree.app');
+    expect(find.text('Account created successfully.'), findsOneWidget);
     expect(find.byType(SignUpScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });

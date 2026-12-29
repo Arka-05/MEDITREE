@@ -1,11 +1,15 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:emergency_app/core/app_state.dart';
 import 'package:emergency_app/screens/forgot_password_screen.dart';
 import 'package:emergency_app/screens/login_screen.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   const phoneSmall = Size(360, 640);
   const phoneLarge = Size(390, 844);
 
@@ -19,7 +23,11 @@ void main() {
     tester.view.resetDevicePixelRatio();
   }
 
-  Future<void> pumpForgot(WidgetTester tester, {double keyboardInset = 0}) async {
+  Future<void> pumpForgot(
+    WidgetTester tester, {
+    double keyboardInset = 0,
+    Future<void> Function({required String email})? sendPasswordResetEmail,
+  }) async {
     await tester.pumpWidget(
       AppScope(
         state: AppState(),
@@ -29,7 +37,9 @@ void main() {
               data: MediaQuery.of(context).copyWith(
                 viewInsets: EdgeInsets.only(bottom: keyboardInset),
               ),
-              child: const ForgotPasswordScreen(),
+              child: ForgotPasswordScreen(
+                sendPasswordResetEmail: sendPasswordResetEmail,
+              ),
             ),
           ),
         ),
@@ -38,7 +48,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('renders branding, reset form and demo note', (tester) async {
+  testWidgets('renders branding and reset form', (tester) async {
     await configureSurface(tester, phoneLarge);
     addTearDown(() => resetSurface(tester));
 
@@ -53,7 +63,10 @@ void main() {
     );
     expect(find.text('Email Address'), findsOneWidget);
     expect(find.text('Send Reset Link →'), findsOneWidget);
-    expect(find.text('Demo mode — no email will actually be sent'), findsOneWidget);
+    expect(
+      find.text('Demo mode — no email will actually be sent'),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -89,6 +102,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Email address is required'), findsOneWidget);
+    expect(find.text('Please enter your email address.'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('forgot-email')), 'bad-email');
     await tester.tap(find.text('Send Reset Link →'));
@@ -97,11 +111,17 @@ void main() {
     expect(find.text('Enter a valid email address'), findsOneWidget);
   });
 
-  testWidgets('valid email shows demo reset feedback', (tester) async {
+  testWidgets('valid email sends a password reset link', (tester) async {
     await configureSurface(tester, phoneLarge);
     addTearDown(() => resetSurface(tester));
 
-    await pumpForgot(tester);
+    final sentEmails = <String>[];
+    await pumpForgot(
+      tester,
+      sendPasswordResetEmail: ({required String email}) async {
+        sentEmails.add(email);
+      },
+    );
     await tester.enterText(
       find.byKey(const Key('forgot-email')),
       'care@meditree.app',
@@ -109,10 +129,37 @@ void main() {
     await tester.tap(find.text('Send Reset Link →'));
     await tester.pumpAndSettle();
 
+    expect(sentEmails, ['care@meditree.app']);
     expect(
-      find.text('Password reset instructions are on their way (demo)'),
+      find.text(
+        'If an account exists for this email, a reset link has been sent. Check Inbox/Spam.',
+      ),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('FirebaseAuthException shows the error message', (tester) async {
+    await configureSurface(tester, phoneLarge);
+    addTearDown(() => resetSurface(tester));
+
+    await pumpForgot(
+      tester,
+      sendPasswordResetEmail: ({required String email}) async {
+        throw FirebaseAuthException(
+          code: 'network-request-failed',
+          message: 'A network error occurred.',
+        );
+      },
+    );
+    await tester.enterText(
+      find.byKey(const Key('forgot-email')),
+      'care@meditree.app',
+    );
+    await tester.tap(find.text('Send Reset Link →'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A network error occurred.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

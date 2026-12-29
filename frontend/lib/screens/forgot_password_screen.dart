@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
@@ -9,7 +10,9 @@ import '../widgets/auth/auth_text_field.dart';
 import '../widgets/auth/meditree_logo.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  const ForgotPasswordScreen({super.key, this.sendPasswordResetEmail});
+
+  final Future<void> Function({required String email})? sendPasswordResetEmail;
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -18,6 +21,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final TextEditingController _emailController = TextEditingController();
   final FocusNode _emailFocus = FocusNode();
+  bool _isSubmitting = false;
   String? _emailError;
 
   @override
@@ -27,25 +31,50 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    final String email = _emailController.text.trim();
-    final bool valid = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email);
-
-    setState(() {
-      _emailError = email.isEmpty
-          ? 'Email address is required'
-          : valid
-          ? null
-          : 'Enter a valid email address';
-    });
-
-    if (_emailError != null) return;
-
+  void _showMessage(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Password reset instructions are on their way (demo)'),
-      ),
+      SnackBar(content: Text(message)),
     );
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final String email = _emailController.text.trim();
+
+    if (email.isEmpty) {
+      setState(() => _emailError = 'Email address is required');
+      _showMessage('Please enter your email address.');
+      return;
+    }
+
+    final bool valid = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email);
+    setState(() {
+      _emailError = valid ? null : 'Enter a valid email address';
+    });
+    if (_emailError != null) return;
+    if (!mounted) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      if (widget.sendPasswordResetEmail != null) {
+        await widget.sendPasswordResetEmail!(email: email);
+      } else {
+        await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      }
+      if (!mounted) return;
+      _showMessage(
+        'If an account exists for this email, a reset link has been sent. Check Inbox/Spam.',
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _showMessage(e.message ?? 'Could not send reset link.');
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage('Could not send reset link.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -130,30 +159,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             ),
                             const SizedBox(height: 20),
                             AuthPrimaryButton(
-                              label: 'Send Reset Link →',
-                              onPressed: _submit,
-                            ),
-                            const SizedBox(height: 20),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 13,
-                                  color: AppColors.mutedNavy,
-                                ),
-                                const SizedBox(width: 6),
-                                const Flexible(
-                                  child: Text(
-                                    'Demo mode — no email will actually be sent',
-                                    style: TextStyle(
-                                      color: AppColors.mutedNavy,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              label: _isSubmitting
+                                  ? 'Sending...'
+                                  : 'Send Reset Link →',
+                              onPressed: _isSubmitting ? null : _submit,
                             ),
                           ],
                         ),

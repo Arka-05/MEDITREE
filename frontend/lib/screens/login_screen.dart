@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
+import '../core/auth_preferences.dart';
 import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
@@ -17,7 +18,12 @@ import 'main_shell.dart';
 import 'sign_up_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.signIn});
+
+  final Future<void> Function({
+    required String email,
+    required String password,
+  })? signIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -37,6 +43,24 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isSubmitting = false;
   String? _identifierError;
   String? _passwordError;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRememberMe();
+  }
+
+  Future<void> _restoreRememberMe() async {
+    try {
+      final savedEmail = await AuthPreferences.savedEmail();
+      final remember = await AuthPreferences.rememberMe();
+      if (!mounted) return;
+      setState(() {
+        if (savedEmail != null) _identifierController.text = savedEmail;
+        _rememberMe = remember;
+      });
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -88,10 +112,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _isSubmitting = true);
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: identifier,
-        password: password,
+      if (widget.signIn != null) {
+        await widget.signIn!(email: identifier, password: password);
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: identifier,
+          password: password,
+        );
+      }
+      if (!mounted) return;
+      await AuthPreferences.save(
+        rememberMe: _rememberMe,
+        email: _rememberMe ? identifier : null,
       );
+      if (!mounted) return;
       final state = AppScope.of(context);
       try {
         await state.loadAll();
