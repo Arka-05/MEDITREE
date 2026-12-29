@@ -19,17 +19,20 @@ void main() {
     tester.view.resetDevicePixelRatio();
   }
 
-  Future<void> pumpForgot(WidgetTester tester, {double keyboardInset = 0}) async {
+  Future<void> pumpForgot(
+    WidgetTester tester, {
+    double keyboardInset = 0,
+    Future<void> Function(String email)? sendPasswordReset,
+  }) async {
     await tester.pumpWidget(
       AppScope(
         state: AppState(),
         child: MaterialApp(
           home: Builder(
             builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                viewInsets: EdgeInsets.only(bottom: keyboardInset),
-              ),
-              child: const ForgotPasswordScreen(),
+              data: MediaQuery.of(context)
+                  .copyWith(viewInsets: EdgeInsets.only(bottom: keyboardInset)),
+              child: ForgotPasswordScreen(sendPasswordReset: sendPasswordReset),
             ),
           ),
         ),
@@ -38,7 +41,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('renders branding, reset form and demo note', (tester) async {
+  testWidgets('renders branding, reset form and secure reset note', (
+    tester,
+  ) async {
     await configureSurface(tester, phoneLarge);
     addTearDown(() => resetSurface(tester));
 
@@ -53,7 +58,10 @@ void main() {
     );
     expect(find.text('Email Address'), findsOneWidget);
     expect(find.text('Send Reset Link →'), findsOneWidget);
-    expect(find.text('Demo mode — no email will actually be sent'), findsOneWidget);
+    expect(
+      find.text('A secure reset link will be sent to your registered email'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -97,11 +105,41 @@ void main() {
     expect(find.text('Enter a valid email address'), findsOneWidget);
   });
 
-  testWidgets('valid email shows demo reset feedback', (tester) async {
+  testWidgets('valid email invokes password reset and shows success feedback', (
+    tester,
+  ) async {
     await configureSurface(tester, phoneLarge);
     addTearDown(() => resetSurface(tester));
 
-    await pumpForgot(tester);
+    String? sentTo;
+    await pumpForgot(
+      tester,
+      sendPasswordReset: (email) async {
+        sentTo = email;
+      },
+    );
+    await tester.enterText(
+      find.byKey(const Key('forgot-email')),
+      'care@meditree.app',
+    );
+    await tester.tap(find.text('Send Reset Link →'));
+    await tester.pumpAndSettle();
+
+    expect(sentTo, 'care@meditree.app');
+    expect(find.textContaining('Password reset link sent'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed password reset shows a safe error', (tester) async {
+    await configureSurface(tester, phoneLarge);
+    addTearDown(() => resetSurface(tester));
+
+    await pumpForgot(
+      tester,
+      sendPasswordReset: (email) async {
+        throw Exception('network down');
+      },
+    );
     await tester.enterText(
       find.byKey(const Key('forgot-email')),
       'care@meditree.app',
@@ -110,8 +148,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Password reset instructions are on their way (demo)'),
-      findsOneWidget,
+      find.text('Unable to send the reset email. Please try again.'),
+      findsWidgets,
     );
     expect(tester.takeException(), isNull);
   });

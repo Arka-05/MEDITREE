@@ -192,7 +192,7 @@ void main() {
     await tester.tap(find.text('View All'));
     await tester.pumpAndSettle();
 
-    final cta = find.text('Blood Tests');
+    final cta = find.text('Medical Tests & Diagnostics');
     await tester.ensureVisible(cta);
     await tester.pumpAndSettle();
 

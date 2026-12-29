@@ -1,0 +1,135 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isParticipant(data) {
+      return isAdmin() || (
+        isSignedIn() && (
+          data.patientUid == request.auth.uid ||
+          data.providerUid == request.auth.uid ||
+          data.userId == request.auth.uid ||
+          data.uploadedBy == request.auth.uid ||
+          data.ownerUid == request.auth.uid
+        )
+      );
+    }
+
+    function isApprovedProvider(data) {
+      return isSignedIn() && data.verificationStatus == 'approved';
+    }
+
+    // Account and role records: client writes are always denied.
+    match /users/{userId} {
+      allow get: if isAdmin() || isOwner(userId);
+      allow list: if isAdmin();
+      allow write: if false;
+
+      // Legacy patient subcollections: users/{uid}/profile/me, appointments,
+      // ambulance-requests, medicine-orders, reports, notifications.
+      match /{collection}/{docId} {
+        allow read: if isAdmin() || isOwner(userId);
+        allow write: if false;
+      }
+    }
+
+    // Provider applications and verification documents.
+    match /provider_applications/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow write: if false;
+    }
+
+    match /provider_documents/{docId} {
+      allow read: if isAdmin() || isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    // Public provider profiles: only approved profiles are visible to patients.
+    // Queries must include where('verificationStatus', '==', 'approved').
+    match /doctors/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId) || isApprovedProvider(resource.data);
+      allow write: if false;
+    }
+
+    match /hospitals/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId) || isApprovedProvider(resource.data);
+      allow write: if false;
+    }
+
+    match /ambulances/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId) || isApprovedProvider(resource.data);
+      allow write: if false;
+    }
+
+    match /pharmacies/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId) || isApprovedProvider(resource.data);
+      allow write: if false;
+    }
+
+    match /nurses/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId) || isApprovedProvider(resource.data);
+      allow write: if false;
+    }
+
+    match /diagnostic_centres/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId) || isApprovedProvider(resource.data);
+      allow write: if false;
+    }
+
+    // Marketplace workflow collections: readable only by participants/admin.
+    match /bookings/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /appointments/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /ambulance_requests/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /medicine_orders/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /medical_reports/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /notifications/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /payments/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /complaints/{docId} {
+      allow read: if isParticipant(resource.data);
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

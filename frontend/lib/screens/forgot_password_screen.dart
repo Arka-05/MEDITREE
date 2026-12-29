@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
@@ -8,8 +9,12 @@ import '../widgets/auth/auth_primary_button.dart';
 import '../widgets/auth/auth_text_field.dart';
 import '../widgets/auth/meditree_logo.dart';
 
+typedef PasswordResetSender = Future<void> Function(String email);
+
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  const ForgotPasswordScreen({super.key, this.sendPasswordReset});
+
+  final PasswordResetSender? sendPasswordReset;
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -19,6 +24,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final TextEditingController _emailController = TextEditingController();
   final FocusNode _emailFocus = FocusNode();
   String? _emailError;
+  String? _successMessage;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -27,9 +34,33 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _defaultSendReset(String email) {
+    return FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+  }
+
+  String _friendlyError(Object error) {
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'invalid-email':
+          return 'Enter a valid email address.';
+        case 'too-many-requests':
+          return 'Too many attempts. Please try again later.';
+        case 'network-request-failed':
+          return 'Network error. Check your connection and try again.';
+        case 'user-not-found':
+          return 'No account was found for that email address.';
+        default:
+          return 'Unable to send the reset email. Please try again.';
+      }
+    }
+    return 'Unable to send the reset email. Please try again.';
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
     final String email = _emailController.text.trim();
-    final bool valid = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email);
+    final bool valid = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+        .hasMatch(email);
 
     setState(() {
       _emailError = email.isEmpty
@@ -37,15 +68,30 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           : valid
           ? null
           : 'Enter a valid email address';
+      _successMessage = null;
     });
 
     if (_emailError != null) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Password reset instructions are on their way (demo)'),
-      ),
-    );
+    setState(() => _isSubmitting = true);
+    try {
+      final sender = widget.sendPasswordReset ?? _defaultSendReset;
+      await sender(email);
+      if (!mounted) return;
+      const message =
+          'Password reset link sent. Check your inbox and spam folder.';
+      setState(() => _successMessage = message);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!mounted) return;
+      final message = _friendlyError(error);
+      setState(() => _emailError = message);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -78,7 +124,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             color: AppColors.darkNavy,
                           ),
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(alpha: 0.8),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.8,
+                            ),
                             foregroundColor: AppColors.darkNavy,
                           ),
                         ),
@@ -123,29 +171,58 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               textInputAction: TextInputAction.done,
                               onSubmitted: (_) => _submit(),
                               onChanged: (_) {
-                                if (_emailError != null) {
-                                  setState(() => _emailError = null);
+                                if (_emailError != null ||
+                                    _successMessage != null) {
+                                  setState(() {
+                                    _emailError = null;
+                                    _successMessage = null;
+                                  });
                                 }
                               },
                             ),
+                            if (_successMessage != null) ...[
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    size: 16,
+                                    color: AppColors.success,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      _successMessage!,
+                                      style: const TextStyle(
+                                        color: AppColors.success,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 20),
                             AuthPrimaryButton(
-                              label: 'Send Reset Link →',
-                              onPressed: _submit,
+                              label: _isSubmitting
+                                  ? 'Sending...'
+                                  : 'Send Reset Link →',
+                              onPressed: _isSubmitting ? null : _submit,
                             ),
                             const SizedBox(height: 20),
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
+                                const Icon(
+                                  Icons.lock_outline_rounded,
                                   size: 13,
                                   color: AppColors.mutedNavy,
                                 ),
                                 const SizedBox(width: 6),
                                 const Flexible(
                                   child: Text(
-                                    'Demo mode — no email will actually be sent',
+                                    'A secure reset link will be sent to your registered email',
                                     style: TextStyle(
                                       color: AppColors.mutedNavy,
                                       fontSize: 11.5,

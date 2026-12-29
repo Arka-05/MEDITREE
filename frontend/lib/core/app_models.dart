@@ -18,7 +18,7 @@ extension ServiceTypeInfo on ServiceType {
       case ServiceType.nurses:
         return 'Nurses (Aya)';
       case ServiceType.tests:
-        return 'Blood Tests';
+        return 'Medical Tests & Diagnostics';
     }
   }
 
@@ -100,15 +100,15 @@ class UserProfile {
   }
 
   Map<String, dynamic> toApiJson() => {
-        'name': name,
-        'email': email,
-        'phone': phone,
-        'address': address,
-        'bloodGroup': bloodGroup,
-        'height': height,
-        'weight': weight,
-        'allergies': allergies,
-      };
+    'name': name,
+    'email': email,
+    'phone': phone,
+    'address': address,
+    'bloodGroup': bloodGroup,
+    'height': height,
+    'weight': weight,
+    'allergies': allergies,
+  };
 
   factory UserProfile.fromApiJson(
     Map<String, dynamic> json, {
@@ -248,14 +248,14 @@ class AmbulanceRequest {
   }
 
   Map<String, dynamic> toApiJson() => {
-        'pickupAddress': pickupAddress,
-        'destinationAddress': destinationAddress,
-        'patientName': patientName,
-        'phone': phone,
-        'notes': notes,
-        'latitude': latitude,
-        'longitude': longitude,
-      };
+    'pickupAddress': pickupAddress,
+    'destinationAddress': destinationAddress,
+    'patientName': patientName,
+    'phone': phone,
+    'notes': notes,
+    'latitude': latitude,
+    'longitude': longitude,
+  };
 
   factory AmbulanceRequest.fromApiJson(Map<String, dynamic> json) {
     final lat = json['latitude'];
@@ -279,7 +279,7 @@ class AmbulanceRequest {
       longitude: lonValue,
       locationUrl: latValue != null && lonValue != null
           ? 'https://www.openstreetmap.org/?mlat=$latValue&mlon=$lonValue'
-              '#map=16/$latValue/$lonValue'
+                '#map=16/$latValue/$lonValue'
           : null,
       status: status,
     );
@@ -296,6 +296,7 @@ class Appointment {
     required this.time,
     required this.location,
     required this.price,
+    this.providerId,
     this.status = AppointmentStatus.upcoming,
   });
 
@@ -307,6 +308,7 @@ class Appointment {
   final String time;
   final String location;
   final String price;
+  final String? providerId;
   final AppointmentStatus status;
 
   Appointment copyWith({AppointmentStatus? status}) {
@@ -319,20 +321,22 @@ class Appointment {
       time: time,
       location: location,
       price: price,
+      providerId: providerId,
       status: status ?? this.status,
     );
   }
 
   Map<String, dynamic> toApiJson() => {
-        'service': service.name,
-        'title': title,
-        'subtitle': subtitle,
-        'date':
-            '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-        'time': time,
-        'location': location,
-        'price': price,
-      };
+    'service': service.name,
+    'title': title,
+    'subtitle': subtitle,
+    'date':
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+    'time': time,
+    'location': location,
+    'price': price,
+    if (providerId != null) 'providerId': providerId,
+  };
 
   factory Appointment.fromApiJson(Map<String, dynamic> json) {
     final serviceValue = (json['service'] ?? 'doctors').toString();
@@ -351,12 +355,14 @@ class Appointment {
       service: service,
       title: (json['title'] ?? '').toString(),
       subtitle: (json['subtitle'] ?? '').toString(),
-      date: _parseDate(json['date']) ??
+      date:
+          _parseDate(json['date']) ??
           _parseDate(json['createdAt']) ??
           DateTime.now(),
       time: (json['time'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       price: (json['price'] ?? '').toString(),
+      providerId: json['providerId']?.toString(),
       status: status,
     );
   }
@@ -402,7 +408,8 @@ class MedicalReport {
   bool get isReady => status.toLowerCase() == 'ready';
 
   factory MedicalReport.fromApiJson(Map<String, dynamic> json) {
-    final date = _parseDate(json['createdAt']) ??
+    final date =
+        _parseDate(json['createdAt']) ??
         _parseDate(json['date']) ??
         DateTime.now();
     return MedicalReport(
@@ -457,8 +464,8 @@ class AppNotification {
         : combined.contains('offer') || combined.contains('discount')
         ? AppNotificationType.offer
         : combined.contains('booking') ||
-            combined.contains('appointment') ||
-            combined.contains('ambulance')
+              combined.contains('appointment') ||
+              combined.contains('ambulance')
         ? AppNotificationType.appointment
         : AppNotificationType.system;
     return AppNotification(
@@ -520,7 +527,6 @@ class CatalogEntry {
     this.address,
     this.contactNumber,
     this.facilities = const [],
-    this.associatedDoctors = const [],
     this.distanceKm,
     this.medicineInfo,
     this.inStock = true,
@@ -545,7 +551,6 @@ class CatalogEntry {
   final String? address;
   final String? contactNumber;
   final List<String> facilities;
-  final List<String> associatedDoctors;
   final double? distanceKm;
   final String? medicineInfo;
   final bool inStock;
@@ -556,7 +561,14 @@ class CatalogEntry {
   final bool homeCollectionAvailable;
 }
 
-enum MedicineOrderStatus { placed, confirmed, packed, outForDelivery, delivered, cancelled }
+enum MedicineOrderStatus {
+  placed,
+  confirmed,
+  packed,
+  outForDelivery,
+  delivered,
+  cancelled,
+}
 
 extension MedicineOrderStatusInfo on MedicineOrderStatus {
   String get label {
@@ -607,7 +619,11 @@ class MedicineOrder {
     required this.address,
     required this.date,
     required this.status,
+    this.providerId = '',
+    this.providerName = '',
+    this.medicineId = '',
     this.prescriptionName,
+    this.prescriptionPath,
     this.requiresPrescription = false,
     this.notes = '',
   });
@@ -621,7 +637,11 @@ class MedicineOrder {
   final String address;
   final DateTime date;
   final MedicineOrderStatus status;
+  final String providerId;
+  final String providerName;
+  final String medicineId;
   final String? prescriptionName;
+  final String? prescriptionPath;
   final bool requiresPrescription;
   final String notes;
 
@@ -636,7 +656,11 @@ class MedicineOrder {
       address: address,
       date: date,
       status: status ?? this.status,
+      providerId: providerId,
+      providerName: providerName,
+      medicineId: medicineId,
       prescriptionName: prescriptionName,
+      prescriptionPath: prescriptionPath,
       requiresPrescription: requiresPrescription,
       notes: notes,
     );
@@ -651,8 +675,11 @@ class MedicineOrder {
       'phone': phone,
       'address': address,
       'prescriptionName': prescriptionName,
+      'prescriptionPath': prescriptionPath,
       'requiresPrescription': requiresPrescription,
       'notes': notes,
+      if (providerId.isNotEmpty) 'providerId': providerId,
+      if (medicineId.isNotEmpty) 'medicineId': medicineId,
     };
   }
 
@@ -675,7 +702,11 @@ class MedicineOrder {
       address: (json['address'] ?? '').toString(),
       date: parsedDate,
       status: MedicineOrderStatusInfo.fromApi(json['status'] as String?),
+      providerId: (json['providerId'] ?? '').toString(),
+      providerName: (json['providerName'] ?? '').toString(),
+      medicineId: (json['medicineId'] ?? '').toString(),
       prescriptionName: json['prescriptionName'] as String?,
+      prescriptionPath: json['prescriptionPath'] as String?,
       requiresPrescription: json['requiresPrescription'] == true,
       notes: (json['notes'] ?? '').toString(),
     );
