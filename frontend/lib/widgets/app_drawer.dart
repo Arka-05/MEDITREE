@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_models.dart';
 import '../core/app_theme.dart';
+import '../screens/pharmacy_order_screen.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({
@@ -77,6 +78,15 @@ class AppDrawer extends StatelessWidget {
                   icon: Icons.description_rounded,
                   selected: selectedIndex == 2,
                   onTap: () => onSelect(2),
+                ),
+                _DrawerItem(
+                  label: 'My Orders',
+                  icon: Icons.receipt_long_outlined,
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context)
+                        .push(premiumRoute(const PharmacyOrdersScreen()));
+                  },
                 ),
                 _DrawerItem(
                   label: 'My Profile',

@@ -18,7 +18,6 @@ import 'notifications_screen.dart';
 import 'nearby_hospitals_screen.dart';
 import 'nurses_screen.dart';
 import 'pharmacies_screen.dart';
-import 'pharmacy_order_screen.dart';
 import 'services/ambulance_screen.dart';
 import 'services/service_catalog_screen.dart';
 
@@ -112,13 +111,6 @@ class HomeScreen extends StatelessWidget {
                     onTap: (type) => _openService(context, type),
                   ),
                   const SizedBox(height: 24),
-                  _MyOrdersCard(
-                    onTap: () {
-                      Navigator.of(context)
-                          .push(premiumRoute(const PharmacyOrdersScreen()));
-                    },
-                  ),
-                  const SizedBox(height: 24),
                   NearbyCareMapSection(
                     onViewAll: () {
                       Navigator.of(context)
@@ -199,89 +191,6 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _MyOrdersCard extends StatelessWidget {
-  const _MyOrdersCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const Key('dashboard-my-orders'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.emerald.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.receipt_long_outlined,
-                    color: AppColors.emerald,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'My Orders',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'View and track your medicine orders',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.subtle,
-                  size: 20,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _ServicesRow extends StatelessWidget {
   const _ServicesRow({required this.services, required this.onTap});
@@ -340,7 +249,6 @@ class _ServicesRow extends StatelessWidget {
     );
   }
 }
-
 class _ServiceSheetTile extends StatelessWidget {
   const _ServiceSheetTile({required this.service, required this.onTap});
 
