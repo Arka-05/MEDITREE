@@ -52,13 +52,21 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
     super.dispose();
   }
 
+  String _osmUrl(double latitude, double longitude) {
+    final lat = latitude.toStringAsFixed(7);
+    final lng = longitude.toStringAsFixed(7);
+    return 'https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=18/$lat/$lng';
+  }
+
   Future<void> _locateMe() async {
+    if (_locating) return;
     setState(() => _locating = true);
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
+        if (!context.mounted) return;
         _showMessage(
-          'Location services are off. Enter the pickup address manually.',
+          'Location services are off. Enable location services or enter the pickup address manually.',
         );
         return;
       }
@@ -68,29 +76,36 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        if (!context.mounted) return;
         _showMessage(
-          'Location permission is needed to share your GPS position.',
+          permission == LocationPermission.deniedForever
+              ? 'Location permission is permanently denied. Enable it in device settings or enter the pickup address manually.'
+              : 'Location permission was denied. Allow location access or enter the pickup address manually.',
+        );
+        return;
+      }
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        if (!context.mounted) return;
+        _showMessage(
+          'Location permission is unavailable. Enter the pickup address manually.',
         );
         return;
       }
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
         ),
-      );
-      if (!mounted) return;
+      ).timeout(const Duration(seconds: 15));
+      if (!context.mounted) return;
       setState(() {
         _latitude = position.latitude;
         _longitude = position.longitude;
-        final latitude = position.latitude.toStringAsFixed(7);
-        final longitude = position.longitude.toStringAsFixed(7);
-        _locationUrl =
-            'https://www.openstreetmap.org/?mlat=$latitude&mlon=$longitude'
-            '#map=16/$latitude/$longitude';
+        _locationUrl = _osmUrl(position.latitude, position.longitude);
       });
       _showMessage('Current location added to this request.');
     } catch (_) {
+      if (!context.mounted) return;
       _showMessage(
         'Could not get your location. Enter the pickup address manually.',
       );
@@ -100,16 +115,46 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
   }
 
   Future<void> _shareLocation() async {
-    if (_locationUrl == null) {
-      await _locateMe();
+    final latitude = _latitude;
+    final longitude = _longitude;
+    if (latitude == null || longitude == null) return;
+    final url = _osmUrl(latitude, longitude);
+
+    var copied = false;
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+      copied = true;
+    } catch (_) {
+      copied = false;
     }
-    final url = _locationUrl;
-    if (url == null) return;
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+
+    var launched = false;
+    try {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+      }
+    } catch (_) {
+      launched = false;
+    }
+
+    if (!context.mounted) return;
+    if (launched && copied) {
+      _showMessage('Location link copied and opened in OpenStreetMap.');
+    } else if (copied) {
+      _showMessage('Location link copied to clipboard.');
+    } else if (launched) {
+      _showMessage('Location link opened in OpenStreetMap.');
+    } else {
+      _showMessage('Could not share your location. Please try again.');
+    }
   }
 
   void _showMessage(String message) {
-    if (!mounted) return;
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
@@ -304,7 +349,18 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _locating ? null : _locateMe,
-                          icon: const Icon(Icons.my_location_rounded, size: 16),
+                          icon: _locating
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Theme.of(context).colorScheme.primary,
+                                    ),
+                                  ),
+                                )
+                              : const Icon(Icons.my_location_rounded, size: 16),
                           label: Text(
                             _locating ? 'Locating...' : 'Use current location',
                           ),
@@ -313,7 +369,7 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _locationUrl == null
+                          onPressed: _latitude == null || _longitude == null
                               ? null
                               : _shareLocation,
                           icon: const Icon(Icons.share_rounded, size: 16),
