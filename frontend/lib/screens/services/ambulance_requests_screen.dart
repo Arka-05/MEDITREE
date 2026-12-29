@@ -43,7 +43,36 @@ class _AmbulanceRequestsScreenState extends State<AmbulanceRequestsScreen> {
 
   Future<void> _call(String number) async {
     final uri = Uri(scheme: 'tel', path: number.replaceAll(' ', ''));
-    await launchUrl(uri);
+    try {
+      if (!await launchUrl(uri) && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not start call.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Calling not supported. Number: $number')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openSms(String number) async {
+    final uri = Uri(scheme: 'sms', path: number.replaceAll(' ', ''));
+    try {
+      if (!await launchUrl(uri) && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('SMS is not available on this device.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('SMS is not available on this device.')),
+        );
+      }
+    }
   }
 
   Future<void> _shareLocation(String url) async {
@@ -244,7 +273,58 @@ class _AmbulanceRequestsScreenState extends State<AmbulanceRequestsScreen> {
                                     value:
                                         '${request.patientName} • ${request.phone}',
                                   ),
-                                  if (request.locationUrl != null) ...[
+                                  if (request.etaMinutes != null) ...[
+                                    const SizedBox(height: 6),
+                                    _DetailRow(
+                                      icon: Icons.timer_outlined,
+                                      label: 'ETA',
+                                      value: request.etaMinutes == 0
+                                          ? 'Driver has arrived'
+                                          : '~ ${request.etaMinutes} min',
+                                    ),
+                                  ],
+                                  if (request.driver != null) ...[
+                                    const SizedBox(height: 6),
+                                    _DetailRow(
+                                      icon: Icons.airport_shuttle_rounded,
+                                      label: 'Driver',
+                                      value:
+                                          '${request.driver!.name} • ${request.driver!.vehicleNumber} • ${request.driver!.vehicleType}',
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          onPressed: () =>
+                                              _call(request.driver!.phone),
+                                          icon: const Icon(Icons.call_rounded,
+                                              size: 15),
+                                          label: const Text('Call driver'),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed: () =>
+                                              _openSms(request.driver!.phone),
+                                          icon: const Icon(
+                                              Icons.sms_outlined, size: 15),
+                                          label: const Text('SMS driver'),
+                                        ),
+                                        if (request.directionsUrl != null)
+                                          OutlinedButton.icon(
+                                            onPressed: () => _shareLocation(
+                                              request.directionsUrl!,
+                                            ),
+                                            icon: const Icon(
+                                                Icons.near_me_outlined,
+                                                size: 15),
+                                            label: const Text('View Route'),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                  if (request.locationUrl != null &&
+                                      request.driver == null) ...[
                                     const SizedBox(height: 8),
                                     Align(
                                       alignment: Alignment.centerLeft,
@@ -261,9 +341,16 @@ class _AmbulanceRequestsScreenState extends State<AmbulanceRequestsScreen> {
                                     ),
                                   ],
                                   const SizedBox(height: 12),
-                                  _StatusNote(status: request.status),
+                                  _StatusNote(
+                                    status: request.status,
+                                    message: request.statusMessage,
+                                  ),
                                   if (request.status ==
-                                      AmbulanceRequestStatus.requested) ...[
+                                          AmbulanceRequestStatus.requested ||
+                                      request.status ==
+                                          AmbulanceRequestStatus.accepted ||
+                                      request.status ==
+                                          AmbulanceRequestStatus.onTheWay) ...[
                                     const SizedBox(height: 4),
                                     Align(
                                       alignment: Alignment.centerRight,
@@ -362,17 +449,21 @@ class _StatusChip extends StatelessWidget {
 }
 
 class _StatusNote extends StatelessWidget {
-  const _StatusNote({required this.status});
+  const _StatusNote({required this.status, this.message});
 
   final AmbulanceRequestStatus status;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
     final cancelled = status == AmbulanceRequestStatus.cancelled;
+    final text = message?.trim().isNotEmpty == true
+        ? message!.trim()
+        : (cancelled
+            ? 'This request was cancelled.'
+            : 'Request received. The dispatch team will contact you shortly.');
     return Text(
-      cancelled
-          ? 'This request was cancelled.'
-          : 'Request received. The dispatch team will contact you shortly.',
+      text,
       style: TextStyle(
         color: cancelled ? AppColors.danger : AppColors.muted,
         fontSize: 10.5,

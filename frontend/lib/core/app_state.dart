@@ -228,11 +228,20 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  void _replaceAmbulanceRequest(AmbulanceRequest request) {
+    final index = _ambulanceRequests.indexWhere((item) => item.id == request.id);
+    if (index != -1) {
+      _ambulanceRequests[index] = request;
+    } else {
+      _ambulanceRequests.insert(0, request);
+    }
+  }
+
   Future<AmbulanceRequest> requestAmbulance(AmbulanceRequest request) async {
     try {
       final data = await ApiService.placeAmbulanceRequest(request.toApiJson());
       final created = AmbulanceRequest.fromApiJson(data);
-      _ambulanceRequests.insert(0, created);
+      _replaceAmbulanceRequest(created);
       await loadNotifications();
       errorMessage = null;
       notifyListeners();
@@ -243,13 +252,50 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<AmbulanceRequest> getAmbulanceRequest(
+    String id, {
+    bool notifyOnError = true,
+  }) async {
+    try {
+      final data = await ApiService.getAmbulanceRequest(id);
+      final request = AmbulanceRequest.fromApiJson(data);
+      _replaceAmbulanceRequest(request);
+      notifyListeners();
+      return request;
+    } catch (error) {
+      if (notifyOnError) _fail(error);
+      rethrow;
+    }
+  }
+
+  Future<AmbulanceRequest> updateAmbulanceStatus(
+    String id,
+    String status, {
+    int? etaMinutes,
+  }) async {
+    try {
+      final data = await ApiService.updateAmbulanceStatus(
+        id,
+        status,
+        etaMinutes: etaMinutes,
+      );
+      final updated = AmbulanceRequest.fromApiJson(data);
+      _replaceAmbulanceRequest(updated);
+      await loadNotifications();
+      errorMessage = null;
+      notifyListeners();
+      return updated;
+    } catch (error) {
+      _fail(error);
+      rethrow;
+    }
+  }
+
   Future<void> cancelAmbulanceRequest(String id) async {
     try {
       final data = await ApiService.cancelAmbulanceRequest(id);
-      final index = _ambulanceRequests.indexWhere((item) => item.id == id);
-      if (index != -1) {
-        _ambulanceRequests[index] = AmbulanceRequest.fromApiJson(data);
-      }
+      final updated = AmbulanceRequest.fromApiJson(data);
+      _replaceAmbulanceRequest(updated);
       await loadNotifications();
       notifyListeners();
     } catch (error) {

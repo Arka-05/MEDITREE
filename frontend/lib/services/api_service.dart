@@ -21,7 +21,7 @@ class ApiService {
     'API_BASE_URL',
     defaultValue: 'https://meditree-lceo.onrender.com',
   );
-  static const Duration timeout = Duration(seconds: 20);
+  static const Duration timeout = Duration(seconds: 60);
   static const int _maxAttempts = 2;
   static const Duration _retryDelay = Duration(milliseconds: 1500);
 
@@ -136,8 +136,11 @@ class ApiService {
     throw const ApiException('Unexpected response from server.');
   }
 
-  static Future<Map<String, dynamic>> _patch(String path) async {
-    final data = await _send('PATCH', path);
+  static Future<Map<String, dynamic>> _patch(
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final data = await _send('PATCH', path, body: body);
     if (data is Map<String, dynamic>) return data;
     throw const ApiException('Unexpected response from server.');
   }
@@ -167,6 +170,19 @@ class ApiService {
 
   static Future<List<Map<String, dynamic>>> getAmbulanceRequests() =>
       _getList('/ambulance-requests');
+
+  static Future<Map<String, dynamic>> getAmbulanceRequest(String id) =>
+      _getMap('/ambulance-requests/$id');
+
+  static Future<Map<String, dynamic>> updateAmbulanceStatus(
+    String id,
+    String status, {
+    int? etaMinutes,
+  }) =>
+      _patch('/ambulance-requests/$id/status', {
+        'status': status,
+        ...?etaMinutes == null ? null : {'etaMinutes': etaMinutes},
+      });
 
   static Future<Map<String, dynamic>> cancelAmbulanceRequest(String id) =>
       _patch('/ambulance-requests/$id/cancel');

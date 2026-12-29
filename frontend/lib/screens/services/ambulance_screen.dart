@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -61,35 +62,29 @@ extension AmbulanceBookingStageInfo on AmbulanceBookingStage {
 class _DriverInfo {
   const _DriverInfo({
     required this.name,
+    required this.initials,
     required this.rating,
     required this.registration,
     required this.vehicle,
-    required this.ambulanceType,
     required this.phone,
-    this.latitude = 22.5769,
-    this.longitude = 88.4331,
+    this.latitude,
+    this.longitude,
   });
 
   final String name;
+  final String initials;
   final double rating;
   final String registration;
   final String vehicle;
-  final String ambulanceType;
   final String phone;
-  final double latitude;
-  final double longitude;
-
-  String get initials {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'D';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
-        .toUpperCase();
-  }
+  final double? latitude;
+  final double? longitude;
 }
 
 class AmbulanceScreen extends StatefulWidget {
-  const AmbulanceScreen({super.key});
+  const AmbulanceScreen({super.key, this.initialRequest});
+
+  final AmbulanceRequest? initialRequest;
 
   @override
   State<AmbulanceScreen> createState() => _AmbulanceScreenState();
@@ -98,27 +93,20 @@ class AmbulanceScreen extends StatefulWidget {
 class _AmbulanceScreenState extends State<AmbulanceScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
-  Timer? _progressTimer;
+  Timer? _pollTimer;
   Timer? _resetTimer;
 
   AmbulanceBookingStage _stage = AmbulanceBookingStage.idle;
   _DriverInfo? _driver;
   String? _activeRequestId;
+  AmbulanceRequest? _activeRequest;
   double? _userLat;
   double? _userLng;
-  int _etaMinutes = 6;
+  int _etaMinutes = 8;
   double _distanceKm = 1.8;
   bool _locating = false;
   bool _showCancelledBanner = false;
-
-  static const _demoDriver = _DriverInfo(
-    name: 'Rohit Das',
-    rating: 4.8,
-    registration: 'WB 20H 7623',
-    vehicle: 'Tata Winger',
-    ambulanceType: 'ALS',
-    phone: '+919876543210',
-  );
+  bool _pollingInFlight = false;
 
   @override
   void initState() {
@@ -132,13 +120,19 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
 
   @override
   void dispose() {
-    _progressTimer?.cancel();
+    _pollTimer?.cancel();
     _resetTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final initial = widget.initialRequest;
+    if (initial != null) {
+      _syncFromRequest(initial);
+      _startPolling();
+      return;
+    }
     try {
       await AppScope.of(context).loadAmbulanceRequests();
       if (!mounted) return;
@@ -152,45 +146,81 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
   }
 
   void _syncFromLatestRequest() {
-    // Only hydrate from backend when we aren't in an active local simulation.
-    if (_stage != AmbulanceBookingStage.idle &&
-        _stage != AmbulanceBookingStage.cancelled) {
-      return;
-    }
+    if (_activeRequestId != null) return;
     final requests = AppScope.of(context).ambulanceRequests;
     if (requests.isEmpty) return;
-    final latest = requests.first;
-    final mapped = _mapBackendStatus(latest.status);
-    if (mapped == null) return;
-    setState(() {
-      _stage = mapped;
-      _activeRequestId = latest.id;
-      _driver = mapped == AmbulanceBookingStage.idle ? null : _demoDriver;
-      if (mapped == AmbulanceBookingStage.arrived) {
-        _etaMinutes = 0;
-        _distanceKm = 0.0;
-      } else if (mapped == AmbulanceBookingStage.onTheWay) {
-        _etaMinutes = 4;
-        _distanceKm = 1.1;
-      } else if (mapped == AmbulanceBookingStage.accepted) {
-        _etaMinutes = 6;
-        _distanceKm = 1.8;
+    for (final request in requests) {
+      if (request.status == AmbulanceRequestStatus.cancelled ||
+          request.status == AmbulanceRequestStatus.completed) {
+        continue;
       }
+      _syncFromRequest(request);
+      _startPolling();
+      return;
+    }
+  }
+
+  void _syncFromRequest(AmbulanceRequest request) {
+    final mapped = _mapBackendStatus(request.status);
+    if (mapped == null || !mounted) return;
+    final backendDriver = request.driver;
+    final latDiff = request.driverLat != null && request.latitude != null
+        ? (request.driverLat! - request.latitude!) * 111.0
+        : null;
+    final lngDiff = request.driverLng != null && request.longitude != null
+        ? (request.driverLng! - request.longitude!) *
+            111.0 *
+            math.cos(request.latitude! * math.pi / 180)
+        : null;
+    final distanceKm = latDiff != null && lngDiff != null
+        ? math.sqrt(latDiff * latDiff + lngDiff * lngDiff)
+        : null;
+    setState(() {
+      _activeRequestId = request.id;
+      _activeRequest = request;
+      _stage = mapped;
+      _etaMinutes = request.etaMinutes ?? 8;
+      _distanceKm = mapped == AmbulanceBookingStage.arrived
+          ? 0.0
+          : (distanceKm ?? _etaMinutes * 0.22);
+      _driver = backendDriver == null
+          ? null
+          : _DriverInfo(
+              name: backendDriver.name,
+              initials: backendDriver.initials.isEmpty
+                  ? _driverInitials(backendDriver.name)
+                  : backendDriver.initials,
+              rating: backendDriver.rating,
+              registration: backendDriver.vehicleNumber,
+              vehicle: backendDriver.vehicleType,
+              phone: backendDriver.phone,
+              latitude: request.driverLat,
+              longitude: request.driverLng,
+            );
     });
+  }
+
+  String _driverInitials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'D';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+        .toUpperCase();
   }
 
   AmbulanceBookingStage? _mapBackendStatus(AmbulanceRequestStatus status) {
     switch (status) {
       case AmbulanceRequestStatus.requested:
-      case AmbulanceRequestStatus.assigned:
+        return AmbulanceBookingStage.requested;
+      case AmbulanceRequestStatus.accepted:
         return AmbulanceBookingStage.accepted;
-      case AmbulanceRequestStatus.enRoute:
+      case AmbulanceRequestStatus.onTheWay:
         return AmbulanceBookingStage.onTheWay;
       case AmbulanceRequestStatus.arrived:
       case AmbulanceRequestStatus.completed:
         return AmbulanceBookingStage.arrived;
       case AmbulanceRequestStatus.cancelled:
-        return null; // treat as idle; we show our own cancelled confirmation
+        return null;
     }
   }
 
@@ -224,79 +254,76 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
     }
   }
 
-  void _startSimulatedProgression() {
-    _progressTimer?.cancel();
-    _progressTimer = Timer(const Duration(seconds: 3), () {
-      if (!mounted || _stage != AmbulanceBookingStage.requested) return;
-      setState(() {
-        _stage = AmbulanceBookingStage.accepted;
-        _driver = _demoDriver;
-        _etaMinutes = 6;
-        _distanceKm = 1.8;
-      });
-      _progressTimer = Timer(const Duration(seconds: 5), () {
-        if (!mounted || _stage != AmbulanceBookingStage.accepted) return;
-        setState(() {
-          _stage = AmbulanceBookingStage.onTheWay;
-          _etaMinutes = 4;
-          _distanceKm = 1.1;
-        });
-        _progressTimer = Timer(const Duration(seconds: 5), () {
-          if (!mounted || _stage != AmbulanceBookingStage.onTheWay) return;
-          setState(() {
-            _stage = AmbulanceBookingStage.arrived;
-            _etaMinutes = 0;
-            _distanceKm = 0.0;
-          });
-        });
-      });
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _pollStatus();
     });
+  }
+
+  void _stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  Future<void> _pollStatus() async {
+    final requestId = _activeRequestId;
+    if (requestId == null || !mounted || _pollingInFlight) return;
+    _pollingInFlight = true;
+    try {
+      final request = await AppScope.of(context)
+          .getAmbulanceRequest(requestId, notifyOnError: false);
+      if (!mounted || _activeRequestId != requestId) return;
+      _syncFromRequest(request);
+      if (request.status == AmbulanceRequestStatus.cancelled ||
+          request.status == AmbulanceRequestStatus.completed) {
+        _stopPolling();
+      }
+    } catch (_) {
+    } finally {
+      _pollingInFlight = false;
+    }
   }
 
   Future<void> _requestAmbulance() async {
     _resetTimer?.cancel();
+    _stopPolling();
     setState(() {
       _stage = AmbulanceBookingStage.requested;
       _driver = null;
       _activeRequestId = null;
+      _activeRequest = null;
       _showCancelledBanner = false;
-      _etaMinutes = 6;
+      _etaMinutes = 8;
       _distanceKm = 1.8;
     });
-    _ensureUserLocation();
-    _startSimulatedProgression();
-
-    // Real backend hook (best-effort, keeps demo flow working if it fails).
+    await _ensureUserLocation();
+    if (!mounted) return;
+    final state = AppScope.of(context);
+    final user = state.user;
+    final request = AmbulanceRequest(
+      id: '',
+      pickupAddress:
+          user.address.trim().isEmpty ? 'Current location' : user.address,
+      destinationAddress: 'Nearest emergency hospital',
+      patientName: user.name.trim().isEmpty ? 'Patient' : user.name,
+      phone: user.phone.trim().isEmpty ? '0000000000' : user.phone,
+      createdAt: DateTime.now(),
+      notes: 'Quick request from ambulance screen',
+      latitude: _userLat,
+      longitude: _userLng,
+    );
     try {
-      final state = AppScope.of(context);
-      final user = state.user;
-      final now = DateTime.now();
-      final request = AmbulanceRequest(
-        id: '',
-        pickupAddress:
-            user.address.trim().isEmpty ? 'Current location' : user.address,
-        destinationAddress: 'Nearest emergency hospital',
-        patientName: user.name.trim().isEmpty ? 'Patient' : user.name,
-        phone: user.phone.trim().isEmpty ? '0000000000' : user.phone,
-        createdAt: now,
-        notes: 'Quick request from ambulance screen',
-        latitude: _userLat,
-        longitude: _userLng,
-        locationUrl: (_userLat != null && _userLng != null)
-            ? 'https://www.openstreetmap.org/?mlat=${_userLat!.toStringAsFixed(7)}&mlon=${_userLng!.toStringAsFixed(7)}#map=18/${_userLat!.toStringAsFixed(7)}/${_userLng!.toStringAsFixed(7)}'
-            : null,
-      );
       final created = await state.requestAmbulance(request);
       if (!mounted) return;
-      setState(() => _activeRequestId = created.id);
-    } catch (_) {
-      // Keep simulated flow; user can still use the detailed form.
+      _syncFromRequest(created);
+      _startPolling();
+    } catch (error) {
       if (!mounted) return;
+      _resetToIdle();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Showing live demo status. Use "Advanced request" to submit full details.',
-          ),
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
         ),
       );
     }
@@ -304,116 +331,80 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
 
   Future<void> _cancelAmbulance() async {
     final requestId = _activeRequestId;
-    _progressTimer?.cancel();
+    _stopPolling();
+    if (requestId == null) {
+      _resetToIdle();
+      return;
+    }
+    try {
+      await AppScope.of(context).cancelAmbulanceRequest(requestId);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _stage = AmbulanceBookingStage.cancelled;
       _showCancelledBanner = true;
       _driver = null;
+      _activeRequestId = null;
+      _activeRequest = null;
     });
-    if (requestId != null) {
-      try {
-        await AppScope.of(context).cancelAmbulanceRequest(requestId);
-      } catch (_) {
-        // Local cancellation still shown; backend may already be cancelled/unavailable.
-      }
-    }
-    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Booking cancelled')),
     );
     _resetTimer?.cancel();
     _resetTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
-      setState(() {
-        _stage = AmbulanceBookingStage.idle;
-        _showCancelledBanner = false;
-        _activeRequestId = null;
-        _etaMinutes = 6;
-        _distanceKm = 1.8;
-      });
+      _resetToIdle();
     });
   }
 
   void _resetToIdle() {
-    _progressTimer?.cancel();
+    _stopPolling();
     _resetTimer?.cancel();
+    if (!mounted) return;
     setState(() {
       _stage = AmbulanceBookingStage.idle;
       _driver = null;
       _activeRequestId = null;
+      _activeRequest = null;
       _showCancelledBanner = false;
-      _etaMinutes = 6;
+      _etaMinutes = 8;
       _distanceKm = 1.8;
     });
   }
 
-  void _advanceSimulation() {
-    _progressTimer?.cancel();
-    setState(() {
-      switch (_stage) {
-        case AmbulanceBookingStage.idle:
-          _stage = AmbulanceBookingStage.requested;
-          break;
-        case AmbulanceBookingStage.requested:
-          _stage = AmbulanceBookingStage.accepted;
-          _driver = _demoDriver;
-          _etaMinutes = 6;
-          _distanceKm = 1.8;
-          break;
-        case AmbulanceBookingStage.accepted:
-          _stage = AmbulanceBookingStage.onTheWay;
-          _driver = _demoDriver;
-          _etaMinutes = 4;
-          _distanceKm = 1.1;
-          break;
-        case AmbulanceBookingStage.onTheWay:
-          _stage = AmbulanceBookingStage.arrived;
-          _driver = _demoDriver;
-          _etaMinutes = 0;
-          _distanceKm = 0.0;
-          break;
-        case AmbulanceBookingStage.arrived:
-        case AmbulanceBookingStage.cancelled:
-          _resetToIdle();
-          break;
-      }
-    });
-    // Continue auto progression after manual advance for mid states.
-    if (_stage == AmbulanceBookingStage.requested) _startSimulatedProgression();
-    if (_stage == AmbulanceBookingStage.accepted ||
-        _stage == AmbulanceBookingStage.onTheWay) {
-      _startSimulatedProgressionFromCurrent();
-    }
-  }
-
-  void _startSimulatedProgressionFromCurrent() {
-    _progressTimer?.cancel();
-    if (_stage == AmbulanceBookingStage.accepted) {
-      _progressTimer = Timer(const Duration(seconds: 5), () {
-        if (!mounted || _stage != AmbulanceBookingStage.accepted) return;
-        setState(() {
-          _stage = AmbulanceBookingStage.onTheWay;
-          _etaMinutes = 4;
-          _distanceKm = 1.1;
-        });
-        _progressTimer = Timer(const Duration(seconds: 5), () {
-          if (!mounted || _stage != AmbulanceBookingStage.onTheWay) return;
-          setState(() {
-            _stage = AmbulanceBookingStage.arrived;
-            _etaMinutes = 0;
-            _distanceKm = 0.0;
-          });
-        });
-      });
-    } else if (_stage == AmbulanceBookingStage.onTheWay) {
-      _progressTimer = Timer(const Duration(seconds: 5), () {
-        if (!mounted || _stage != AmbulanceBookingStage.onTheWay) return;
-        setState(() {
-          _stage = AmbulanceBookingStage.arrived;
-          _etaMinutes = 0;
-          _distanceKm = 0.0;
-        });
-      });
+  Future<void> _advanceStatus() async {
+    final requestId = _activeRequestId;
+    if (requestId == null) return;
+    final nextStatus = switch (_stage) {
+      AmbulanceBookingStage.accepted => 'on_the_way',
+      AmbulanceBookingStage.onTheWay => 'arrived',
+      AmbulanceBookingStage.arrived => 'completed',
+      _ => null,
+    };
+    if (nextStatus == null) return;
+    try {
+      final updated = await AppScope.of(context).updateAmbulanceStatus(
+        requestId,
+        nextStatus,
+      );
+      if (!mounted) return;
+      _syncFromRequest(updated);
+      if (nextStatus == 'completed') _stopPolling();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
     }
   }
 
@@ -621,16 +612,16 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                     );
                     try {
                       final launched = await launchUrl(smsUri);
-                      if (!launched && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                      if (!launched && sheetContext.mounted && context.mounted) {
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
                           const SnackBar(
                             content: Text('SMS is not available on this device.'),
                           ),
                         );
                       }
                     } catch (_) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                      if (sheetContext.mounted) {
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
                           const SnackBar(
                             content: Text('SMS is not available on this device.'),
                           ),
@@ -650,29 +641,24 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
     controller.dispose();
   }
 
-  Future<void> _openRoute(_DriverInfo driver) async {
-    final origin = (_userLat != null && _userLng != null)
-        ? '${_userLat!.toStringAsFixed(6)},${_userLng!.toStringAsFixed(6)}'
-        : null;
-    final destination =
-        '${driver.latitude.toStringAsFixed(6)},${driver.longitude.toStringAsFixed(6)}';
-    final queryParams = <String, String>{
-      'api': '1',
-      'destination': destination,
-      'travelmode': 'driving',
-      if (origin != null) 'origin': origin,
-    };
-    final uri = Uri.https('www.google.com', '/maps/dir/', queryParams);
+  Future<void> _openRoute() async {
+    final url = _activeRequest?.directionsUrl;
+    if (url == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Route coordinates are not available yet.')),
+      );
+      return;
+    }
     try {
       final launched = await launchUrl(
-        uri,
+        Uri.parse(url),
         mode: LaunchMode.externalApplication,
       );
-      if (!launched) {
-        final fallback = Uri.parse(
-          'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(destination)}',
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open route in Maps.')),
         );
-        await launchUrl(fallback, mode: LaunchMode.externalApplication);
       }
     } catch (_) {
       if (!mounted) return;
@@ -770,7 +756,7 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                 children: [
                   _LiveMapCard(
                     pulse: _pulseController,
-                    latestRequest: latestRequest,
+                    latestRequest: _activeRequest ?? latestRequest,
                     stage: _stage,
                   ),
                   const SizedBox(height: 14),
@@ -787,35 +773,23 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                       distanceKm: _distanceKm,
                       onCall: () => _callNumber(_driver!.phone),
                       onChat: () => _openChat(_driver!),
-                      onViewRoute: () => _openRoute(_driver!),
+                      onViewRoute: _openRoute,
                     ),
                     const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _advanceSimulation,
-                        icon: const Icon(Icons.bug_report_outlined, size: 16),
-                        label: const Text('Simulate next status'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.muted,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                    if (_activeRequestId != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _advanceStatus,
+                          icon: const Icon(Icons.bug_report_outlined, size: 16),
+                          label: const Text('Simulate next status'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.muted,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
                         ),
                       ),
-                    ),
                   ],
-                  if (_stage == AmbulanceBookingStage.requested)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _advanceSimulation,
-                        icon: const Icon(Icons.bug_report_outlined, size: 16),
-                        label: const Text('Simulate next status'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.muted,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                        ),
-                      ),
-                    ),
                   const SizedBox(height: 6),
                   if (_stage == AmbulanceBookingStage.arrived) ...[
                     GradientButton(
@@ -1175,7 +1149,7 @@ class _DriverDetailsCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${driver.vehicle} • ${driver.ambulanceType}',
+                      driver.vehicle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1654,19 +1628,24 @@ class _LiveMapCard extends StatelessWidget {
       AmbulanceBookingStage.idle =>
         request == null ? AppColors.royal : AppColors.danger,
     };
-    final subtitle = switch (stage) {
-      AmbulanceBookingStage.requested => 'Searching for the nearest available ambulance.',
-      AmbulanceBookingStage.accepted =>
-        '${request?.pickupAddress ?? 'Pickup confirmed'} • Driver assigned',
-      AmbulanceBookingStage.onTheWay =>
-        '${request?.pickupAddress ?? 'Driver en route'} • Live tracking active',
-      AmbulanceBookingStage.arrived =>
-        'Driver has reached your location. Please be ready.',
-      AmbulanceBookingStage.cancelled => 'Booking was cancelled.',
-      AmbulanceBookingStage.idle => request == null
-          ? 'Request an ambulance to see live status here.'
-          : '${request.status.label} • ${request.pickupAddress}',
-    };
+    final subtitle = stage == AmbulanceBookingStage.idle
+        ? (request == null
+            ? 'Request an ambulance to see live status here.'
+            : '${request.status.label} • ${request.pickupAddress}')
+        : (request?.statusMessage?.trim().isNotEmpty == true
+            ? request!.statusMessage!
+            : switch (stage) {
+                AmbulanceBookingStage.requested =>
+                  'Searching for the nearest available ambulance.',
+                AmbulanceBookingStage.accepted =>
+                  '${request?.pickupAddress ?? 'Pickup confirmed'} • Driver assigned',
+                AmbulanceBookingStage.onTheWay =>
+                  '${request?.pickupAddress ?? 'Driver en route'} • Live tracking active',
+                AmbulanceBookingStage.arrived =>
+                  'Driver has reached your location. Please be ready.',
+                AmbulanceBookingStage.cancelled => 'Booking was cancelled.',
+                AmbulanceBookingStage.idle => '',
+              });
 
     return Container(
       height: 196,

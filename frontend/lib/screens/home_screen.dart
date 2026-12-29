@@ -11,13 +11,9 @@ import '../widgets/home_service_tile.dart';
 import '../widgets/nearby_care_map.dart';
 import '../widgets/section_header.dart';
 import '../widgets/service_illustration.dart';
-import 'doctors_screen.dart';
 import 'emergency_bot_screen.dart';
-import 'hospitals_screen.dart';
 import 'notifications_screen.dart';
 import 'nearby_hospitals_screen.dart';
-import 'nurses_screen.dart';
-import 'pharmacies_screen.dart';
 import 'services/ambulance_screen.dart';
 import 'services/service_catalog_screen.dart';
 
@@ -41,22 +37,6 @@ class HomeScreen extends StatelessWidget {
   void _openService(BuildContext context, ServiceType type) {
     if (type == ServiceType.ambulance) {
       Navigator.of(context).push(premiumRoute(const AmbulanceScreen()));
-      return;
-    }
-    if (type == ServiceType.doctors) {
-      Navigator.of(context).push(premiumRoute(const DoctorsScreen()));
-      return;
-    }
-    if (type == ServiceType.hospitals) {
-      Navigator.of(context).push(premiumRoute(const HospitalsScreen()));
-      return;
-    }
-    if (type == ServiceType.pharmacy) {
-      Navigator.of(context).push(premiumRoute(const PharmaciesScreen()));
-      return;
-    }
-    if (type == ServiceType.nurses) {
-      Navigator.of(context).push(premiumRoute(const NursesScreen()));
       return;
     }
     final config = catalogFor(type);

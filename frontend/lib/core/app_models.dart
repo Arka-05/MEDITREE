@@ -169,21 +169,38 @@ extension AppointmentStatusInfo on AppointmentStatus {
 
 enum AmbulanceRequestStatus {
   requested,
-  assigned,
-  enRoute,
+  accepted,
+  onTheWay,
   arrived,
   completed,
   cancelled,
 }
 
 extension AmbulanceRequestStatusInfo on AmbulanceRequestStatus {
+  String get apiValue {
+    switch (this) {
+      case AmbulanceRequestStatus.requested:
+        return 'requested';
+      case AmbulanceRequestStatus.accepted:
+        return 'accepted';
+      case AmbulanceRequestStatus.onTheWay:
+        return 'on_the_way';
+      case AmbulanceRequestStatus.arrived:
+        return 'arrived';
+      case AmbulanceRequestStatus.completed:
+        return 'completed';
+      case AmbulanceRequestStatus.cancelled:
+        return 'cancelled';
+    }
+  }
+
   String get label {
     switch (this) {
       case AmbulanceRequestStatus.requested:
         return 'Requested';
-      case AmbulanceRequestStatus.assigned:
-        return 'Assigned';
-      case AmbulanceRequestStatus.enRoute:
+      case AmbulanceRequestStatus.accepted:
+        return 'Request Accepted';
+      case AmbulanceRequestStatus.onTheWay:
         return 'On the way';
       case AmbulanceRequestStatus.arrived:
         return 'Arrived';
@@ -192,6 +209,43 @@ extension AmbulanceRequestStatusInfo on AmbulanceRequestStatus {
       case AmbulanceRequestStatus.cancelled:
         return 'Cancelled';
     }
+  }
+
+  static AmbulanceRequestStatus fromApiValue(String value) {
+    return AmbulanceRequestStatus.values.firstWhere(
+      (status) => status.apiValue == value,
+      orElse: () => AmbulanceRequestStatus.requested,
+    );
+  }
+}
+
+class AmbulanceDriver {
+  const AmbulanceDriver({
+    required this.name,
+    required this.initials,
+    required this.phone,
+    required this.vehicleNumber,
+    required this.vehicleType,
+    required this.rating,
+  });
+
+  final String name;
+  final String initials;
+  final String phone;
+  final String vehicleNumber;
+  final String vehicleType;
+  final double rating;
+
+  factory AmbulanceDriver.fromApiJson(Map<String, dynamic> json) {
+    final rating = json['rating'];
+    return AmbulanceDriver(
+      name: (json['name'] ?? '').toString(),
+      initials: (json['initials'] ?? '').toString(),
+      phone: (json['phone'] ?? '').toString(),
+      vehicleNumber: (json['vehicleNumber'] ?? '').toString(),
+      vehicleType: (json['vehicleType'] ?? '').toString(),
+      rating: rating is num ? rating.toDouble() : 0.0,
+    );
   }
 }
 
@@ -207,10 +261,12 @@ class AmbulanceRequest {
     this.latitude,
     this.longitude,
     this.locationUrl,
+    this.driverLat,
+    this.driverLng,
+    this.driver,
     this.status = AmbulanceRequestStatus.requested,
-    this.assignedUnit = 'MediTree Ambulance',
-    this.contactNumber = '1800 200 911',
-    this.eta = '8 min',
+    this.etaMinutes,
+    this.statusMessage,
   });
 
   final String id;
@@ -223,12 +279,33 @@ class AmbulanceRequest {
   final double? latitude;
   final double? longitude;
   final String? locationUrl;
+  final double? driverLat;
+  final double? driverLng;
+  final AmbulanceDriver? driver;
   final AmbulanceRequestStatus status;
-  final String assignedUnit;
-  final String contactNumber;
-  final String eta;
+  final int? etaMinutes;
+  final String? statusMessage;
 
-  AmbulanceRequest copyWith({AmbulanceRequestStatus? status}) {
+  String? get directionsUrl {
+    if (driverLat == null ||
+        driverLng == null ||
+        latitude == null ||
+        longitude == null) {
+      return null;
+    }
+    return 'https://www.google.com/maps/dir/'
+        '?api=1&origin=$driverLat,$driverLng'
+        '&destination=$latitude,$longitude';
+  }
+
+  AmbulanceRequest copyWith({
+    AmbulanceRequestStatus? status,
+    int? etaMinutes,
+    String? statusMessage,
+    double? driverLat,
+    double? driverLng,
+    AmbulanceDriver? driver,
+  }) {
     return AmbulanceRequest(
       id: id,
       pickupAddress: pickupAddress,
@@ -240,10 +317,12 @@ class AmbulanceRequest {
       latitude: latitude,
       longitude: longitude,
       locationUrl: locationUrl,
+      driverLat: driverLat ?? this.driverLat,
+      driverLng: driverLng ?? this.driverLng,
+      driver: driver ?? this.driver,
       status: status ?? this.status,
-      assignedUnit: assignedUnit,
-      contactNumber: contactNumber,
-      eta: eta,
+      etaMinutes: etaMinutes ?? this.etaMinutes,
+      statusMessage: statusMessage ?? this.statusMessage,
     );
   }
 
@@ -258,15 +337,17 @@ class AmbulanceRequest {
       };
 
   factory AmbulanceRequest.fromApiJson(Map<String, dynamic> json) {
-    final lat = json['latitude'];
-    final lon = json['longitude'];
-    final statusValue = (json['status'] ?? 'requested').toString();
-    final status = AmbulanceRequestStatus.values.firstWhere(
-      (value) => value.name == statusValue,
-      orElse: () => AmbulanceRequestStatus.requested,
+    double? doubleValue(Object? value) =>
+        value is num ? value.toDouble() : null;
+    final latValue = doubleValue(json['latitude']);
+    final lonValue = doubleValue(json['longitude']);
+    final driverLatValue = doubleValue(json['driverLat']);
+    final driverLngValue = doubleValue(json['driverLng']);
+    final driverJson = json['driver'];
+    final etaValue = json['etaMinutes'];
+    final status = AmbulanceRequestStatusInfo.fromApiValue(
+      (json['status'] ?? 'requested').toString(),
     );
-    final latValue = lat is num ? lat.toDouble() : null;
-    final lonValue = lon is num ? lon.toDouble() : null;
     return AmbulanceRequest(
       id: (json['id'] ?? '').toString(),
       pickupAddress: (json['pickupAddress'] ?? '').toString(),
@@ -281,7 +362,14 @@ class AmbulanceRequest {
           ? 'https://www.openstreetmap.org/?mlat=$latValue&mlon=$lonValue'
               '#map=16/$latValue/$lonValue'
           : null,
+      driverLat: driverLatValue,
+      driverLng: driverLngValue,
+      driver: driverJson is Map<String, dynamic>
+          ? AmbulanceDriver.fromApiJson(driverJson)
+          : null,
       status: status,
+      etaMinutes: etaValue is num ? etaValue.toInt() : null,
+      statusMessage: json['statusMessage']?.toString(),
     );
   }
 }

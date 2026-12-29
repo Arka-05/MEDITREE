@@ -7,7 +7,7 @@ import '../../core/app_models.dart';
 import '../../core/app_state.dart';
 import '../../core/app_theme.dart';
 import '../../widgets/gradient_button.dart';
-import 'ambulance_requests_screen.dart';
+import 'ambulance_screen.dart';
 
 class AmbulanceRequestScreen extends StatefulWidget {
   const AmbulanceRequestScreen({super.key});
@@ -187,15 +187,31 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
     }
     if (!mounted) return;
 
+    final driver = created.driver;
+    final etaText = created.etaMinutes != null
+        ? 'ETA: ~ ${created.etaMinutes} min'
+        : null;
+    final statusText = created.statusMessage?.trim().isNotEmpty == true
+        ? created.statusMessage!
+        : created.status.label;
+    final driverText = driver == null
+        ? null
+        : 'Driver: ${driver.name} (${driver.vehicleNumber})\n'
+            'Phone: ${driver.phone}';
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Ambulance requested'),
         content: Text(
-          'Request ID: ${created.id}\n'
-          'Pickup: ${created.pickupAddress}\n'
-          'Destination: ${created.destinationAddress}',
+          [
+            'Request ID: ${created.id}',
+            statusText,
+            ?etaText,
+            'Pickup: ${created.pickupAddress}',
+            'Destination: ${created.destinationAddress}',
+            ?driverText,
+          ].join('\n'),
         ),
         actions: [
           TextButton(
@@ -209,8 +225,9 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
             onPressed: () {
               Navigator.pop(dialogContext);
               Navigator.pop(context);
-              Navigator.of(context)
-                  .push(premiumRoute(const AmbulanceRequestsScreen()));
+              Navigator.of(context).push(
+                premiumRoute(AmbulanceScreen(initialRequest: created)),
+              );
             },
             style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
             child: const Text('Track request'),
