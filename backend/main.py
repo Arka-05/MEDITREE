@@ -330,3 +330,10 @@ async def analyze_prescription(
         return json.loads(response.text)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to analyze prescription: {str(e)}")
+
+try:
+    from marketplace import router as marketplace_router
+except ImportError:
+    from backend.marketplace import router as marketplace_router
+
+app.include_router(marketplace_router)
