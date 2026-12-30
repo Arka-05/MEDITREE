@@ -107,7 +107,7 @@ def _validate_provider_type(raw: str) -> str:
     return pt
 
 
-# --- 1. Auth & Role Dependencies ---
+# 1. Auth & Role Dependencies 
 
 def require_auth(authorization: str = Header("")) -> dict:
     """Verifies Firebase ID token and returns decoded user info + verified role."""
@@ -171,7 +171,7 @@ def require_role(*allowed_roles: str):
     return checker
 
 
-# --- 2. Pydantic Input Models (Accept camelCase or snake_case) ---
+# 2. Pydantic Input Models (Accept camelCase or snake_case)
 
 class ProviderProfileIn(BaseModel):
     providerType: str = Field(validation_alias=AliasChoices("providerType", "provider_type"))
@@ -223,7 +223,7 @@ class OrderStatusUpdate(BaseModel):
     notes: Optional[str] = None
 
 
-# --- 3. Auth & Current User ---
+# 3. Auth & Current User
 
 @router.get("/me")
 def get_me(user: dict = Depends(require_auth)):
@@ -263,7 +263,7 @@ def get_me(user: dict = Depends(require_auth)):
     }
 
 
-# --- 4. Provider Portal Endpoints ---
+# 4. Provider Portal Endpoints 
 
 @router.post("/providers/me", status_code=201)
 def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(require_auth)):
@@ -404,7 +404,7 @@ def update_provider_order_status(
     return _set_doc("orders", order_id, updated, merge=False)
 
 
-# --- 5. Patient Marketplace & Orders Endpoints ---
+# 5. Patient Marketplace & Orders Endpoints 
 
 @router.get("/marketplace/listings")
 def browse_marketplace_listings(
@@ -491,7 +491,7 @@ def cancel_my_order(order_id: str, user: dict = Depends(require_auth)):
     }, merge=False)
 
 
-# --- 6. Admin Panel Endpoints ---
+# 6. Admin Panel Endpoints 
 
 @router.get("/admin/providers")
 def admin_list_providers(
