@@ -52,8 +52,8 @@ const serviceItems = <ServiceItem>[
     type: ServiceType.tests,
     title: 'Medical Tests',
     description: 'Diagnostic tests, scans & health packages',
-    primary: Color(0xFFF43F5E),
-    secondary: Color(0xFFFB7185),
+    primary: Color(0xFFFF8A00),
+    secondary: Color(0xFFFFB13B),
   ),
 ];
 

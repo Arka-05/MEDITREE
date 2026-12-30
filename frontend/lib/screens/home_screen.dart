@@ -10,7 +10,7 @@ import '../widgets/home_header.dart';
 import '../widgets/home_service_tile.dart';
 import '../widgets/nearby_care_map.dart';
 import '../widgets/section_header.dart';
-import '../widgets/service_illustration.dart';
+import '../widgets/service_icon_badge.dart';
 import 'emergency_bot_screen.dart';
 import 'notifications_screen.dart';
 import 'nearby_hospitals_screen.dart';
@@ -33,6 +33,13 @@ class HomeScreen extends StatelessWidget {
     ServiceType.hospitals,
     ServiceType.pharmacy,
   ];
+
+  static const _homeServiceDescriptions = {
+    ServiceType.ambulance: '24/7 rapid response',
+    ServiceType.doctors: 'Emergency & routine',
+    ServiceType.hospitals: 'Nearby beds & care',
+    ServiceType.pharmacy: 'Medicines delivered',
+  };
 
   void _openService(BuildContext context, ServiceType type) {
     if (type == ServiceType.ambulance) {
@@ -77,17 +84,18 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 22),
                   HeroBanner(onBookNow: onBookNow),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   SectionHeader(
                     title: 'Our Services',
                     actionLabel: 'View All',
                     onAction: () => _showAllServices(context),
                   ),
-                  const SizedBox(height: 14),
-                  _ServicesRow(
+                  const SizedBox(height: 12),
+                  _ServicesGrid(
                     services: [
                       for (final type in _gridServices) _itemFor(type),
                     ],
+                    descriptions: _homeServiceDescriptions,
                     onTap: (type) => _openService(context, type),
                   ),
                   const SizedBox(height: 24),
@@ -122,12 +130,16 @@ class HomeScreen extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (sheetContext) {
         return SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,64 +183,58 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-
-class _ServicesRow extends StatelessWidget {
-  const _ServicesRow({required this.services, required this.onTap});
+class _ServicesGrid extends StatelessWidget {
+  const _ServicesGrid({
+    required this.services,
+    required this.descriptions,
+    required this.onTap,
+  });
 
   final List<ServiceItem> services;
+  final Map<ServiceType, String> descriptions;
   final ValueChanged<ServiceType> onTap;
+
+  Widget _card(ServiceItem service, {required bool compact}) {
+    return HomeServiceTile(
+      type: service.type,
+      title: service.title,
+      description: descriptions[service.type] ?? service.description,
+      compact: compact,
+      onTap: () => onTap(service.type),
+    );
+  }
+
+  Widget _row(ServiceItem left, ServiceItem right, {required bool compact}) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _card(left, compact: compact)),
+          const SizedBox(width: 12),
+          Expanded(child: _card(right, compact: compact)),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 12.0;
-        const minTileWidth = 88.0;
-        final scale = MediaQuery.textScalerOf(context).scale(1.0);
-        final tileHeight = (168.0 + (scale - 1) * 52.0).clamp(168.0, 280.0);
-        final fitted =
-            (constraints.maxWidth - gap * (services.length - 1)) /
-            services.length;
-        final tileWidth = fitted < minTileWidth ? minTileWidth : fitted;
-
-        final row = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        final compact = constraints.maxWidth < 320;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            for (var i = 0; i < services.length; i++) ...[
-              if (i != 0) const SizedBox(width: gap),
-              SizedBox(
-                width: tileWidth,
-                height: tileHeight,
-                child: HomeServiceTile(
-                  title: services[i].title,
-                  description: services[i].description,
-                  assetName: _assetNameFor(services[i].type),
-                  icon: services[i].icon,
-                  primary: services[i].primary,
-                  secondary: services[i].secondary,
-                  badge: services[i].type == ServiceType.pharmacy
-                      ? 'New'
-                      : null,
-                  onTap: () => onTap(services[i].type),
-                ),
-              ),
-            ],
+            _row(services[0], services[1], compact: compact),
+            const SizedBox(height: 12),
+            _row(services[2], services[3], compact: compact),
           ],
-        );
-
-        if (tileWidth <= fitted + 0.5) {
-          return row;
-        }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          clipBehavior: Clip.none,
-          child: row,
         );
       },
     );
   }
 }
+
 class _ServiceSheetTile extends StatelessWidget {
   const _ServiceSheetTile({required this.service, required this.onTap});
 
@@ -237,79 +243,73 @@ class _ServiceSheetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.aquaMist,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              ServiceIllustration(
-                assetName: _assetNameFor(service.type),
-                fallbackIcon: service.icon,
-                primary: service.primary,
-                secondary: service.secondary,
-                size: 40,
-                radius: 12,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      service.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+        border: Border.all(color: const Color(0xFFECEEF2)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F172A),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+            child: Row(
+              children: [
+                ServiceIconBadge(type: service.type, size: 42, radius: 12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        service.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      service.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.mutedNavy,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
+                      const SizedBox(height: 2),
+                      Text(
+                        service.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.mutedNavy,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.subtle,
-                size: 20,
-              ),
-            ],
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.subtle,
+                  size: 20,
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
-  }
-}
-
-String _assetNameFor(ServiceType type) {
-  switch (type) {
-    case ServiceType.ambulance:
-      return 'ambulance';
-    case ServiceType.doctors:
-      return 'doctor';
-    case ServiceType.hospitals:
-      return 'hospital';
-    case ServiceType.pharmacy:
-      return 'pharmacy';
-    case ServiceType.nurses:
-      return 'nurses';
-    case ServiceType.tests:
-      return 'tests';
   }
 }
