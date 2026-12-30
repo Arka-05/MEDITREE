@@ -4,10 +4,12 @@ import '../core/app_data.dart';
 import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
+import '../widgets/ai_support_button.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/gradient_icon.dart';
 import 'appointments_screen.dart';
+import 'emergency_bot_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'reports_screen.dart';
@@ -335,16 +337,29 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
           Expanded(
-            child: IndexedStack(
-              index: _index,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                HomeScreen(
-                  onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-                  onBookNow: _showQuickBooking,
+                IndexedStack(
+                  index: _index,
+                  children: [
+                    HomeScreen(
+                      onOpenDrawer: () =>
+                          _scaffoldKey.currentState?.openDrawer(),
+                      onBookNow: _showQuickBooking,
+                    ),
+                    const AppointmentsScreen(),
+                    const ReportsScreen(),
+                    const ProfileScreen(),
+                  ],
                 ),
-                const AppointmentsScreen(),
-                const ReportsScreen(),
-                const ProfileScreen(),
+                Positioned(
+                  right: 8,
+                  bottom: 14,
+                  child: AiSupportButton(
+                    onTap: () => _pushPage(const EmergencyBotScreen()),
+                  ),
+                ),
               ],
             ),
           ),

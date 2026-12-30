@@ -280,4 +280,23 @@ void main() {
 
     await disposeApp(tester);
   });
+
+  testWidgets('24x7 AI support side button opens the support screen', (
+    tester,
+  ) async {
+    await configureSurface(tester, size: phoneLarge);
+    addTearDown(() => resetSurface(tester));
+
+    await pumpApp(tester);
+
+    final supportButton = find.byKey(const Key('ai-support-fab'));
+    expect(supportButton, findsOneWidget);
+
+    await tester.tap(supportButton);
+    await tester.pumpAndSettle();
+    expect(find.text('24x7 Emergency Bot'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await disposeApp(tester);
+  });
 }
