@@ -9,6 +9,7 @@ import '../core/formatters.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/gradient_icon.dart';
+import '../widgets/nearby_care_map.dart';
 
 class BookingScreen extends StatefulWidget {
   const BookingScreen({
@@ -25,6 +26,8 @@ class BookingScreen extends StatefulWidget {
     this.initialRequirement,
     this.labOptions = const [],
     this.homeCollectionAvailable = true,
+    this.providerName = 'MEDTREE Healthcare Center',
+    this.mapQuery = '',
   });
 
   final ServiceType serviceType;
@@ -39,6 +42,8 @@ class BookingScreen extends StatefulWidget {
   final String? initialRequirement;
   final List<String> labOptions;
   final bool homeCollectionAvailable;
+  final String providerName;
+  final String mapQuery;
 
   @override
   State<BookingScreen> createState() => _BookingScreenState();
@@ -70,8 +75,8 @@ class _BookingScreenState extends State<BookingScreen> {
         return const ['Emergency now', 'Schedule later'];
       case ServiceType.tests:
         return widget.homeCollectionAvailable
-            ? const ['Home collection', 'Visit lab']
-            : const ['Visit lab'];
+            ? const ['Home Sample Collection', 'Visit Centre']
+            : const ['Visit Centre'];
       case ServiceType.pharmacy:
         return const ['Home delivery', 'Store pickup'];
       case ServiceType.nurses:
@@ -131,6 +136,7 @@ class _BookingScreenState extends State<BookingScreen> {
     final locationParts = <String>[
       ?selectedMode,
       ?selectedLab == null ? null : 'Lab: $selectedLab',
+      if (widget.serviceType == ServiceType.tests) 'Provider: ${widget.providerName}',
       _addressController.text.trim(),
       ?requirement == null ? null : 'Need: $requirement',
       if (notes.isNotEmpty) 'Notes: $notes',
@@ -354,18 +360,35 @@ class _BookingScreenState extends State<BookingScreen> {
               spacing: 9,
               runSpacing: 9,
               children: List.generate(_modes.length, (index) {
+                final lockedCentreVisit = widget.serviceType == ServiceType.tests && !widget.homeCollectionAvailable;
                 return _ChoicePill(
                   label: _modes[index],
                   selected: index == _selectedMode,
-                  onTap: () => setState(() => _selectedMode = index),
+                  onTap: lockedCentreVisit ? () {} : () => setState(() => _selectedMode = index),
                 );
               }),
             ),
-            if (widget.serviceType == ServiceType.tests && !widget.homeCollectionAvailable)
+            if (widget.serviceType == ServiceType.tests && !widget.homeCollectionAvailable) ...[
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text('Home sample collection is not available for this test.', style: TextStyle(color: AppColors.muted, fontSize: 10.5, fontWeight: FontWeight.w500)),
+                child: Text(
+                  'Home sample collection is not available for this test. Please visit the centre.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 10.5, fontWeight: FontWeight.w500),
+                ),
               ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => openGoogleMaps(
+                    widget.mapQuery.isNotEmpty ? widget.mapQuery : widget.providerName,
+                    context: context,
+                  ),
+                  icon: const Icon(Icons.directions_outlined, size: 18),
+                  label: const Text('Get directions'),
+                ),
+              ),
+            ],
             if (widget.serviceRequirementOptions.isNotEmpty) ...[
               const SizedBox(height: 22),
               const _SectionLabel(title: 'Service requirements'),

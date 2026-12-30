@@ -7,6 +7,7 @@ import '../../core/app_data.dart';
 import '../../core/app_theme.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/gradient_icon.dart';
+import '../../widgets/nearby_care_map.dart';
 import '../../widgets/section_header.dart';
 import '../booking_screen.dart';
 import '../pharmacy_order_screen.dart';
@@ -55,6 +56,8 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
           homeCollectionAvailable: isTest
               ? entry.homeCollectionAvailable
               : true,
+          providerName: entry.providerName,
+          mapQuery: entry.mapQuery.isNotEmpty ? entry.mapQuery : entry.providerName,
         ),
       ),
     );
@@ -443,146 +446,183 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        GradientIcon(
-                          icon: entry.icon,
-                          primary: config.primary,
-                          secondary: config.secondary,
-                          size: 52,
-                          radius: 16,
-                          glow: false,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.title,
-                                style: const TextStyle(
-                                  color: AppColors.ink,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                entry.subtitle,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          GradientIcon(
+                            icon: entry.icon,
+                            primary: config.primary,
+                            secondary: config.secondary,
+                            size: 52,
+                            radius: 16,
+                            glow: false,
                           ),
-                        ),
-                        Text(
-                          entry.price,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entry.title,
+                                  style: const TextStyle(
+                                    color: AppColors.ink,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entry.category.isEmpty ? entry.subtitle : entry.category,
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            entry.price,
+                            style: TextStyle(
+                              color: config.primary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      _DetailLine(label: 'Price', value: entry.price),
+                      _DetailLine(label: 'Provider', value: entry.providerName),
+                      if (entry.sampleType.isNotEmpty)
+                        _DetailLine(label: 'Sample / type', value: entry.sampleType),
+                      if (entry.reportTime.isNotEmpty)
+                        _DetailLine(label: 'Report time', value: entry.reportTime),
+                      _DetailLine(
+                        label: 'Fasting',
+                        value: entry.fastingRequired ? 'Fasting required' : 'Not required',
+                      ),
+                      _DetailLine(
+                        label: 'Visit type',
+                        value: entry.homeCollectionAvailable
+                            ? 'Home collection or centre visit'
+                            : 'Centre visit (at diagnostic centre)',
+                      ),
+                      _DetailLine(
+                        label: 'Details',
+                        value: entry.medicineInfo ?? entry.subtitle,
+                      ),
+                      const SizedBox(height: 10),
+                      if (entry.availableLabs.isNotEmpty) ...[
+                        const Text(
+                          'Select laboratory',
                           style: TextStyle(
-                            color: config.primary,
-                            fontSize: 14,
+                            color: AppColors.ink,
+                            fontSize: 13,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    _DetailLine(label: 'Price', value: entry.price),
-                    _DetailLine(
-                      label: 'Home collection',
-                      value: entry.homeCollectionAvailable
-                          ? 'Available'
-                          : 'Not available',
-                    ),
-                    _DetailLine(
-                      label: 'Details',
-                      value: entry.medicineInfo ?? entry.subtitle,
-                    ),
-                    const SizedBox(height: 10),
-                    if (entry.availableLabs.isNotEmpty) ...[
-                      const Text(
-                        'Select laboratory',
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final lab in entry.availableLabs)
+                              ChoiceChip(
+                                label: Text(lab),
+                                selected: selectedLab == lab,
+                                onSelected: (_) =>
+                                    setSheetState(() => selectedLab = lab),
+                                selectedColor: config.primary.withValues(
+                                  alpha: 0.12,
+                                ),
+                                labelStyle: TextStyle(
+                                  color: selectedLab == lab
+                                      ? config.primary
+                                      : AppColors.mutedNavy,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                side: BorderSide(
+                                  color: selectedLab == lab
+                                      ? config.primary
+                                      : AppColors.border,
+                                ),
+                                showCheckmark: false,
+                              ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final lab in entry.availableLabs)
-                            ChoiceChip(
-                              label: Text(lab),
-                              selected: selectedLab == lab,
-                              onSelected: (_) =>
-                                  setSheetState(() => selectedLab = lab),
-                              selectedColor: config.primary.withValues(
-                                alpha: 0.12,
-                              ),
-                              labelStyle: TextStyle(
-                                color: selectedLab == lab
-                                    ? config.primary
-                                    : AppColors.mutedNavy,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              side: BorderSide(
-                                color: selectedLab == lab
-                                    ? config.primary
-                                    : AppColors.border,
-                              ),
-                              showCheckmark: false,
+                        const SizedBox(height: 12),
+                      ],
+                      if (!entry.homeCollectionAvailable) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => openGoogleMaps(
+                              entry.mapQuery.isNotEmpty ? entry.mapQuery : entry.providerName,
+                              context: context,
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          final labs = entry.availableLabs;
-                          final orderedLabs = <String>[
-                            ?selectedLab,
-                            ...labs.where((l) => l != selectedLab),
-                          ];
-                          Navigator.of(context).push(
-                            premiumRoute(
-                              BookingScreen(
-                                serviceType: widget.config.type,
-                                title: entry.title,
-                                subtitle: entry.subtitle,
-                                price: entry.price,
-                                actionLabel: widget.config.actionLabel,
-                                labOptions: orderedLabs,
-                                homeCollectionAvailable:
-                                    entry.homeCollectionAvailable,
+                            icon: const Icon(Icons.directions_outlined, size: 18),
+                            label: const Text('Get directions'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: config.primary,
+                              side: BorderSide(color: config.primary),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                          );
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: config.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: const Text('Book test'),
+                        const SizedBox(height: 10),
+                      ],
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            final labs = entry.availableLabs;
+                            final orderedLabs = <String>[
+                              ?selectedLab,
+                              ...labs.where((l) => l != selectedLab),
+                            ];
+                            Navigator.of(context).push(
+                              premiumRoute(
+                                BookingScreen(
+                                  serviceType: widget.config.type,
+                                  title: entry.title,
+                                  subtitle: entry.subtitle,
+                                  price: entry.price,
+                                  actionLabel: widget.config.actionLabel,
+                                  labOptions: orderedLabs,
+                                  homeCollectionAvailable:
+                                      entry.homeCollectionAvailable,
+                                  providerName: entry.providerName,
+                                  mapQuery: entry.mapQuery.isNotEmpty
+                                      ? entry.mapQuery
+                                      : entry.providerName,
+                                ),
+                              ),
+                            );
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: config.primary,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text('Book test'),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -947,9 +987,10 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
       final matchesFilter =
           selectedLabel == 'All' ||
           entry.tags.contains(selectedLabel) ||
-          entry.specialization == selectedLabel;
+          entry.specialization == selectedLabel ||
+          entry.category == selectedLabel;
       final haystack =
-          '${entry.title} ${entry.subtitle} ${entry.specialization ?? ''} ${entry.qualification ?? ''} ${entry.address ?? ''} ${entry.facilities.join(' ')} ${entry.associatedDoctors.join(' ')} ${entry.medicineInfo ?? ''} ${entry.serviceOptions.join(' ')} ${entry.availableLabs.join(' ')} ${entry.tags.join(' ')}'
+          '${entry.title} ${entry.subtitle} ${entry.specialization ?? ''} ${entry.qualification ?? ''} ${entry.address ?? ''} ${entry.facilities.join(' ')} ${entry.associatedDoctors.join(' ')} ${entry.medicineInfo ?? ''} ${entry.serviceOptions.join(' ')} ${entry.availableLabs.join(' ')} ${entry.tags.join(' ')} ${entry.category} ${entry.sampleType} ${entry.reportTime} ${entry.providerName} ${entry.fastingRequired ? 'fasting required' : ''}'
               .toLowerCase();
       final matchesQuery = query.isEmpty || haystack.contains(query);
       return matchesFilter && matchesQuery;
@@ -975,7 +1016,7 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                 children: [
                   SectionHeader(
                     title: isDoctor
-                        ? 'Find a doctor'
+                        ? 'Find doctors'
                         : isHospital
                         ? 'Nearby hospitals'
                         : isPharmacy
@@ -983,7 +1024,7 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                         : isNurse
                         ? 'Find nursing professionals'
                         : isTest
-                        ? 'Find blood tests'
+                        ? 'Find medical tests'
                         : 'Available care',
                     subtitle: isDoctor
                         ? 'Search, compare and book specialists'
@@ -994,7 +1035,7 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                         : isNurse
                         ? 'Request home nursing care and track status'
                         : isTest
-                        ? 'Search tests, compare prices and book labs'
+                        ? 'Search, compare and book diagnostic tests'
                         : 'Verified providers near you',
                     actionLabel: (isDoctor || isHospital || isNurse || isTest)
                         ? 'History'
@@ -1034,7 +1075,7 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                             ? 'Search medicines or health needs'
                             : isNurse
                             ? 'Search nurses or care needs'
-                            : 'Search blood tests and other tests',
+                            : 'Search CBC, X-Ray, ECG, Full Body...',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: query.isEmpty
                             ? null
@@ -1463,23 +1504,38 @@ class _CatalogCard extends StatelessWidget {
             const SizedBox(height: 10),
             _InfoRow(
               icon: Icons.science_outlined,
-              text: entry.medicineInfo ?? entry.subtitle,
+              text: entry.fastingRequired
+                  ? '${entry.medicineInfo ?? entry.subtitle} • Fasting required'
+                  : (entry.medicineInfo ?? entry.subtitle),
             ),
             const SizedBox(height: 4),
             _InfoRow(
-              icon: Icons.biotech_outlined,
-              text: entry.availableLabs.isEmpty
-                  ? 'Lab selection available at booking'
-                  : 'Labs: ${entry.availableLabs.take(2).join(', ')}',
+              icon: Icons.schedule_rounded,
+              text: entry.reportTime.isEmpty ? 'Report time available at booking' : entry.reportTime,
             ),
             const SizedBox(height: 4),
             _InfoRow(
-              icon: entry.homeCollectionAvailable
-                  ? Icons.home_outlined
-                  : Icons.apartment_outlined,
-              text: entry.homeCollectionAvailable
-                  ? 'Home sample collection available'
-                  : 'Home collection not available',
+              icon: Icons.local_hospital_outlined,
+              text: entry.providerName,
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: (entry.homeCollectionAvailable ? AppColors.emerald : AppColors.royal).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  entry.homeCollectionAvailable ? 'Home Collection' : 'Centre Visit',
+                  style: TextStyle(
+                    color: entry.homeCollectionAvailable ? AppColors.emerald : AppColors.royal,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ),
           ],
           const SizedBox(height: 11),

@@ -183,7 +183,7 @@ void main() {
     await disposeApp(tester);
   });
 
-  testWidgets('Book Test opens the blood tests catalog', (tester) async {
+  testWidgets('Book Test opens the medical tests catalog', (tester) async {
     await configureSurface(tester, size: phoneLarge);
     addTearDown(() => resetSurface(tester));
 
@@ -192,14 +192,14 @@ void main() {
     await tester.tap(find.text('View All'));
     await tester.pumpAndSettle();
 
-    final cta = find.text('Blood Tests');
+    final cta = find.text('Medical Tests');
     await tester.ensureVisible(cta);
     await tester.pumpAndSettle();
 
     await tester.tap(cta);
     await tester.pumpAndSettle();
 
-    expect(find.text('Lab quality, from home'), findsOneWidget);
+    expect(find.text('Trusted diagnostics, made easy'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await disposeApp(tester);

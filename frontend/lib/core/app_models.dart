@@ -18,7 +18,7 @@ extension ServiceTypeInfo on ServiceType {
       case ServiceType.nurses:
         return 'Nurses (Aya)';
       case ServiceType.tests:
-        return 'Blood Tests';
+        return 'Medical Tests';
     }
   }
 
@@ -35,7 +35,7 @@ extension ServiceTypeInfo on ServiceType {
       case ServiceType.nurses:
         return Icons.volunteer_activism_rounded;
       case ServiceType.tests:
-        return Icons.bloodtype_rounded;
+        return Icons.medical_information_rounded;
     }
   }
 }
@@ -617,6 +617,12 @@ class CatalogEntry {
     this.serviceOptions = const [],
     this.availableLabs = const [],
     this.homeCollectionAvailable = false,
+    this.category = '',
+    this.sampleType = '',
+    this.fastingRequired = false,
+    this.reportTime = '',
+    this.providerName = 'MEDTREE Healthcare Center',
+    this.mapQuery = '',
   });
 
   final String title;
@@ -642,6 +648,12 @@ class CatalogEntry {
   final List<String> serviceOptions;
   final List<String> availableLabs;
   final bool homeCollectionAvailable;
+  final String category;
+  final String sampleType;
+  final bool fastingRequired;
+  final String reportTime;
+  final String providerName;
+  final String mapQuery;
 }
 
 enum MedicineOrderStatus { placed, confirmed, packed, outForDelivery, delivered, cancelled }

@@ -40,7 +40,7 @@ class BloodTestCard extends StatelessWidget {
               child: Row(
                 children: [
                   GradientIcon(
-                    icon: Icons.bloodtype_rounded,
+                    icon: Icons.medical_information_rounded,
                     primary: const Color(0xFFF43F5E),
                     secondary: const Color(0xFFFB7185),
                     size: 56,
@@ -52,7 +52,7 @@ class BloodTestCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Blood Tests at Home',
+                          'Medical Tests',
                           style: TextStyle(
                             color: AppColors.ink,
                             fontSize: 15,
@@ -62,7 +62,7 @@ class BloodTestCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Free sample collection - secure reports in 24 hrs',
+                          'Book lab tests, scans and packages with secure reports',
                           style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 10.5,

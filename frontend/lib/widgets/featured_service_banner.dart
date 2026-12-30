@@ -193,7 +193,7 @@ class _BloodTestFeatureCard extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFFF7B7B), Color(0xFFF05A6A)],
+                    colors: [Color(0xFFF43F5E), Color(0xFFFB7185)],
                   ),
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
@@ -204,19 +204,17 @@ class _BloodTestFeatureCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Center(
-                  child: SizedBox(
-                    width: iconBox * 0.48,
-                    height: iconBox * 0.62,
-                    child: CustomPaint(painter: _BloodDropIconPainter()),
-                  ),
+                child: Icon(
+                  Icons.medical_information_rounded,
+                  color: Colors.white,
+                  size: iconBox * 0.52,
                 ),
               ),
             ],
           ),
           SizedBox(height: compact ? 10 : 12),
           Text(
-            'Blood Tests',
+            'Medical Tests',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -229,7 +227,7 @@ class _BloodTestFeatureCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Full body, thyroid and other lab tests with home collection.',
+            'Book blood tests, scans and health packages with trusted reports.',
             maxLines: compact ? 4 : 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
