@@ -190,7 +190,9 @@ class AppState extends ChangeNotifier {
       final data = await ApiService.placeAppointment(appointment.toApiJson());
       final created = Appointment.fromApiJson(data);
       _appointments.insert(0, created);
-      await loadNotifications();
+      try {
+        await loadNotifications();
+      } catch (_) {}
       errorMessage = null;
       notifyListeners();
       return created;

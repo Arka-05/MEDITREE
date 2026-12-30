@@ -6,6 +6,7 @@ import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/formatters.dart';
+import '../services/api_service.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/gradient_icon.dart';
@@ -117,8 +118,56 @@ class _BookingScreenState extends State<BookingScreen> {
     super.dispose();
   }
 
+  String? _validateName(String? value) => (value == null || value.trim().isEmpty)
+      ? 'Please enter the patient name'
+      : null;
+
+  String? _validatePhone(String? value) {
+    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 10) return 'Enter a valid phone number';
+    return null;
+  }
+
+  String? _validateAddress(String? value) =>
+      (value == null || value.trim().isEmpty) ? 'Please enter an address' : null;
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _confirmBooking() async {
-    if (_isSubmitting || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_isSubmitting) return;
+
+    final validationError = _validateName(_nameController.text) ??
+        _validatePhone(_phoneController.text) ??
+        _validateAddress(_addressController.text);
+    if (validationError != null) {
+      _formKey.currentState?.validate();
+      _showError(validationError);
+      return;
+    }
+
+    final isTest = widget.serviceType == ServiceType.tests;
+    if (_selectedDate < 0 || _selectedDate > 6) {
+      _showError('Please select a date');
+      return;
+    }
+    if (_selectedTime < 0 || _selectedTime >= _timeSlots.length) {
+      _showError('Please select a time slot');
+      return;
+    }
+    final selectedLab = widget.labOptions.isNotEmpty ? widget.labOptions[_selectedLab.clamp(0, widget.labOptions.length - 1)] : null;
+    final selectedMode = _modes.isNotEmpty ? _modes[_selectedMode.clamp(0, _modes.length - 1)] : null;
+    if (isTest && (selectedLab == null || selectedLab.trim().isEmpty)) {
+      _showError('Please select a laboratory');
+      return;
+    }
+    if (isTest && (selectedMode == null || selectedMode.trim().isEmpty)) {
+      _showError('Please select a visit type');
+      return;
+    }
 
     final state = AppScope.of(context);
     final now = DateTime.now();
@@ -127,51 +176,75 @@ class _BookingScreenState extends State<BookingScreen> {
       now.month,
       now.day,
     ).add(Duration(days: _selectedDate));
+    final time = _timeSlots[_selectedTime];
     final requirement = widget.serviceRequirementOptions.isNotEmpty
         ? widget.serviceRequirementOptions[_selectedRequirement]
         : null;
-    final selectedLab = widget.labOptions.isNotEmpty ? widget.labOptions[_selectedLab.clamp(0, widget.labOptions.length - 1)] : null;
-    final selectedMode = _modes.isNotEmpty ? _modes[_selectedMode.clamp(0, _modes.length - 1)] : null;
     final notes = _notesController.text.trim();
-    final locationParts = <String>[
-      ?selectedMode,
-      ?selectedLab == null ? null : 'Lab: $selectedLab',
-      if (widget.serviceType == ServiceType.tests) 'Provider: ${widget.providerName}',
-      _addressController.text.trim(),
-      ?requirement == null ? null : 'Need: $requirement',
-      if (notes.isNotEmpty) 'Notes: $notes',
-    ];
-    final appointment = Appointment(
-      id: 'APT-${DateTime.now().millisecondsSinceEpoch}',
-      service: widget.serviceType,
-      title: widget.title,
-      subtitle: () {
-        final parts = <String>[widget.subtitle, ?requirement, ?selectedLab];
-        return parts.join(' • ');
-      }(),
-      date: date,
-      time: _timeSlots[_selectedTime],
-      location: locationParts.where((e) => e.trim().isNotEmpty).join(' - '),
-      price: widget.price,
-    );
+    final Appointment appointment;
+    if (isTest) {
+      appointment = Appointment(
+        id: 'APT-${DateTime.now().millisecondsSinceEpoch}',
+        service: widget.serviceType,
+        title: widget.title,
+        subtitle: widget.subtitle.trim().isEmpty ? '' : widget.subtitle.trim(),
+        date: date,
+        time: time,
+        location: selectedLab!,
+        visitType: selectedMode!,
+        price: widget.price,
+      );
+    } else {
+      final locationParts = <String>[
+        ?selectedMode,
+        ?selectedLab == null ? null : 'Lab: $selectedLab',
+        _addressController.text.trim(),
+        ?requirement == null ? null : 'Need: $requirement',
+        if (notes.isNotEmpty) 'Notes: $notes',
+      ];
+      appointment = Appointment(
+        id: 'APT-${DateTime.now().millisecondsSinceEpoch}',
+        service: widget.serviceType,
+        title: widget.title,
+        subtitle: () {
+          final parts = <String>[widget.subtitle, ?requirement, ?selectedLab];
+          return parts.join(' • ');
+        }(),
+        date: date,
+        time: time,
+        location: locationParts.where((e) => e.trim().isNotEmpty).join(' - '),
+        price: widget.price,
+      );
+    }
     setState(() => _isSubmitting = true);
     final Appointment created;
     try {
       created = await state.addAppointment(appointment);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
-        ),
+      _showError(
+        error is ApiException
+            ? error.message
+            : error.toString().replaceFirst('Exception: ', ''),
       );
       return;
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
     if (!mounted) return;
+
+    if (isTest) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Booking confirmed: ${widget.title} on ${shortWeekday(date)}, '
+            '${date.day} ${shortMonth(date)} at $time.',
+          ),
+        ),
+      );
+      Navigator.of(context).pop();
+      return;
+    }
 
     showDialog<void>(
       context: context,
@@ -413,9 +486,7 @@ class _BookingScreenState extends State<BookingScreen> {
               label: 'Full name',
               icon: Icons.person_outline_rounded,
               textInputAction: TextInputAction.next,
-              validator: (value) => (value == null || value.trim().isEmpty)
-                  ? 'Please enter the patient name'
-                  : null,
+              validator: _validateName,
             ),
             const SizedBox(height: 12),
             _InputField(
@@ -427,11 +498,7 @@ class _BookingScreenState extends State<BookingScreen> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s-]')),
               ],
-              validator: (value) {
-                final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-                if (digits.length < 10) return 'Enter a valid phone number';
-                return null;
-              },
+              validator: _validatePhone,
             ),
             const SizedBox(height: 12),
             _InputField(
@@ -444,9 +511,7 @@ class _BookingScreenState extends State<BookingScreen> {
               icon: Icons.location_on_outlined,
               maxLines: 2,
               textInputAction: TextInputAction.next,
-              validator: (value) => (value == null || value.trim().isEmpty)
-                  ? 'Please enter an address'
-                  : null,
+              validator: _validateAddress,
             ),
             const SizedBox(height: 12),
             _InputField(
@@ -506,6 +571,7 @@ class _BookingScreenState extends State<BookingScreen> {
             child: GradientButton(
               label: _isSubmitting ? 'Confirming...' : widget.actionLabel,
               icon: Icons.check_circle_rounded,
+              loading: _isSubmitting,
               onPressed: _isSubmitting ? null : () => _confirmBooking(),
             ),
           ),

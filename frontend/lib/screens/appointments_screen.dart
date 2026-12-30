@@ -18,6 +18,10 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
   int _segment = 0;
 
   void _openBooking({Appointment? appointment}) {
+    final isTest = appointment?.service == ServiceType.tests;
+    final lab = isTest && appointment!.location.trim().isNotEmpty
+        ? appointment.location.trim()
+        : null;
     Navigator.of(context).push(
       premiumRoute(
         BookingScreen(
@@ -28,6 +32,8 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
               'Choose a doctor and time that works for you',
           price: appointment?.price ?? 'Rs. 399',
           actionLabel: 'Confirm booking',
+          location: isTest ? null : appointment?.location,
+          labOptions: lab != null ? [lab] : const [],
         ),
       ),
     );
@@ -615,7 +621,10 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(width: 3),
               Expanded(
                 child: Text(
-                  appointment.location,
+                  appointment.visitType != null &&
+                          appointment.visitType!.trim().isNotEmpty
+                      ? '${appointment.location} • ${appointment.visitType}'
+                      : appointment.location,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

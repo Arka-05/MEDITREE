@@ -13,6 +13,7 @@ class GradientButton extends StatelessWidget {
     this.colors = const [AppColors.royal, Color(0xFF2563EB)],
     this.foregroundColor = Colors.white,
     this.showShadow = true,
+    this.loading = false,
   });
 
   final String label;
@@ -23,10 +24,11 @@ class GradientButton extends StatelessWidget {
   final List<Color> colors;
   final Color foregroundColor;
   final bool showShadow;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null;
+    final enabled = onPressed != null && !loading;
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 200),
       opacity: enabled ? 1 : 0.55,
@@ -53,7 +55,7 @@ class GradientButton extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onPressed,
+            onTap: enabled ? onPressed : null,
             borderRadius: BorderRadius.circular(18),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -61,7 +63,19 @@ class GradientButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null) ...[
+                  if (loading) ...[
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          foregroundColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ] else if (icon != null) ...[
                     Icon(icon, size: 19, color: foregroundColor),
                     const SizedBox(width: 9),
                   ],

@@ -384,6 +384,7 @@ class Appointment {
     required this.time,
     required this.location,
     required this.price,
+    this.visitType,
     this.status = AppointmentStatus.upcoming,
   });
 
@@ -395,6 +396,7 @@ class Appointment {
   final String time;
   final String location;
   final String price;
+  final String? visitType;
   final AppointmentStatus status;
 
   Appointment copyWith({AppointmentStatus? status}) {
@@ -407,6 +409,7 @@ class Appointment {
       time: time,
       location: location,
       price: price,
+      visitType: visitType,
       status: status ?? this.status,
     );
   }
@@ -419,6 +422,7 @@ class Appointment {
             '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
         'time': time,
         'location': location,
+        ...?visitType == null ? null : {'visitType': visitType},
         'price': price,
       };
 
@@ -445,6 +449,7 @@ class Appointment {
       time: (json['time'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       price: (json['price'] ?? '').toString(),
+      visitType: json['visitType']?.toString(),
       status: status,
     );
   }
