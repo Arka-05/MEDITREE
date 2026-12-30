@@ -377,6 +377,30 @@ const hospitalCatalog = ServiceCatalogConfig(
       facilities: ['24x7', 'Trauma', 'ICU', 'Ambulance'],
       associatedDoctors: ['Dr. Arjun Das', 'Dr. Ananya Sharma'],
     ),
+    CatalogEntry(
+      title: 'CK Birla Hospital',
+      subtitle: 'CMRI · 400+ beds · Private Hospital',
+      icon: Icons.local_hospital_rounded,
+      price: 'Varies by doctor',
+      badge: 'Private',
+      tags: ['Private', '24x7', 'ICU'],
+      rating: 4.5,
+      address: '7/2 Diamond Harbour Road, Alipore, Kolkata - 700027, West Bengal',
+      contactNumber: '08062136595',
+      facilities: [
+        '24x7 Emergency',
+        'Ambulance',
+        'ICU',
+        '24x7 Pharmacy',
+        'Pathology Lab',
+        'MRI/CT/X-ray',
+        'Blood Bank',
+        'Dialysis',
+        'Cashless TPA',
+      ],
+      mapQuery:
+          'CK Birla Hospital CMRI 7/2 Diamond Harbour Road Alipore Kolkata 700027',
+    ),
   ],
 );
 
