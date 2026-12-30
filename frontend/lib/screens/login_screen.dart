@@ -10,9 +10,8 @@ import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
 import '../widgets/auth/auth_divider.dart';
-import '../widgets/auth/auth_google_button.dart';
+import '../widgets/auth/auth_social_buttons.dart';
 import '../widgets/auth/auth_primary_button.dart';
-import '../widgets/auth/auth_stethoscope_illustration.dart';
 import '../widgets/auth/auth_text_field.dart';
 import '../widgets/auth/meditree_logo.dart';
 import 'forgot_password_screen.dart';
@@ -24,7 +23,8 @@ class LoginScreen extends StatefulWidget {
   final Future<void> Function({
     required String email,
     required String password,
-  })? signIn;
+  })?
+  signIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -58,7 +58,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final savedEmail = await AuthPreferences.savedEmail();
       final remember = await AuthPreferences.rememberMe();
       final savedRole = UserRole.fromValue(await AuthPreferences.savedRole());
-      final savedProviderType = ProviderType.fromValue(await AuthPreferences.savedProviderType());
+      final savedProviderType = ProviderType.fromValue(
+        await AuthPreferences.savedProviderType(),
+      );
       if (!mounted) return;
       setState(() {
         if (savedEmail != null) _identifierController.text = savedEmail;
@@ -80,9 +82,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _clearIdentifierError(String _) {
@@ -134,14 +135,18 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       await AuthPreferences.saveRole(
         role: _selectedRole.value,
-        providerType: _selectedRole == UserRole.provider ? _selectedProviderType.apiValue : null,
+        providerType: _selectedRole == UserRole.provider
+            ? _selectedProviderType.apiValue
+            : null,
       );
       if (!mounted) return;
       final marketplace = MarketplaceScope.maybeOf(context);
       if (marketplace != null) {
         await marketplace.resolveRoleForCurrentUser(
           selectedRole: _selectedRole,
-          selectedProviderType: _selectedRole == UserRole.provider ? _selectedProviderType : null,
+          selectedProviderType: _selectedRole == UserRole.provider
+              ? _selectedProviderType
+              : null,
         );
       }
       if (!mounted) return;
@@ -196,9 +201,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final Size viewport = MediaQuery.sizeOf(context);
     final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final double illustrationHeight = (viewport.height * 0.17).clamp(108.0, 150.0);
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -208,114 +211,131 @@ class _LoginScreenState extends State<LoginScreen> {
           const AuthDecorations(),
           SafeArea(
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
+              padding: EdgeInsets.fromLTRB(22, 14, 22, 22 + bottomInset),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 430),
+                  constraints: const BoxConstraints(maxWidth: 400),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const MediTreeLogo(iconSize: 54, titleSize: 25),
-                      SizedBox(height: illustrationHeight * 0.1),
-                      SizedBox(
-                        height: illustrationHeight,
-                        child: const Center(
-                          child: AuthStethoscopeIllustration(),
+                      const MediTreeLogo(iconSize: 112, titleSize: 26),
+                      const SizedBox(height: 22),
+                      const Text(
+                        'Welcome Back!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF122F38),
+                          fontSize: 27,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.7,
                         ),
                       ),
-                      SizedBox(height: illustrationHeight * 0.08),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Sign in to continue your care journey',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF6E8089),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      const Text(
+                        'Sign in as',
+                        style: TextStyle(
+                          color: Color(0xFF17323B),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 9),
+                      _RoleSelector(
+                        selected: _selectedRole,
+                        onChanged: (role) {
+                          setState(() => _selectedRole = role);
+                        },
+                      ),
+                      if (_selectedRole == UserRole.provider) ...[
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<ProviderType>(
+                          key: const Key('login-provider-type'),
+                          initialValue: _selectedProviderType,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: 'Provider type',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            filled: true,
+                            fillColor: Colors.white,
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFD6E4DF),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF0E9F7C),
+                                width: 1.6,
+                              ),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          items: [
+                            for (final type in ProviderType.values)
+                              DropdownMenuItem(
+                                value: type,
+                                child: Text(type.label),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() => _selectedProviderType = value);
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 16),
                       AuthCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
-                              'Welcome Back!',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.darkNavy,
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.8,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Sign in to continue your care journey',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 12.8,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            const Text('Sign in as', style: TextStyle(color: AppColors.darkNavy, fontSize: 12.5, fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final role in UserRole.values)
-                                  ChoiceChip(
-                                    key: Key('login-role-${role.name}'),
-                                    label: Text(role.label),
-                                    selected: _selectedRole == role,
-                                    onSelected: (_) => setState(() => _selectedRole = role),
-                                    selectedColor: AppColors.royal.withValues(alpha: 0.14),
-                                    labelStyle: TextStyle(
-                                      color: _selectedRole == role ? AppColors.royal : AppColors.mutedNavy,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                    side: BorderSide(color: _selectedRole == role ? AppColors.royal : AppColors.border),
-                                    showCheckmark: false,
-                                  ),
-                              ],
-                            ),
-                            if (_selectedRole == UserRole.provider) ...[
-                              const SizedBox(height: 12),
-                              DropdownButtonFormField<ProviderType>(
-                                key: const Key('login-provider-type'),
-                                value: _selectedProviderType,
-                                decoration: const InputDecoration(labelText: 'Provider type'),
-                                items: [
-                                  for (final type in ProviderType.values)
-                                    DropdownMenuItem(value: type, child: Text(type.label)),
-                                ],
-                                onChanged: (value) {
-                                  if (value == null) return;
-                                  setState(() => _selectedProviderType = value);
-                                },
-                              ),
-                            ],
-                            const SizedBox(height: 18),
                             AuthTextField(
                               key: const Key('login-email'),
                               controller: _identifierController,
                               focusNode: _identifierFocus,
-                              hint: 'Email Address',
+                              label: 'Email Address',
+                              hint: 'Enter your email address',
                               icon: Icons.mail_outline_rounded,
                               errorText: _identifierError,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
                               onChanged: _clearIdentifierError,
                               onSubmitted: (_) {
-                                FocusScope.of(
-                                  context,
-                                ).requestFocus(_passwordFocus);
+                                FocusScope.of(context)
+                                    .requestFocus(_passwordFocus);
                               },
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 13),
                             AuthTextField(
                               key: const Key('login-password'),
                               controller: _passwordController,
                               focusNode: _passwordFocus,
-                              hint: 'Password',
+                              label: 'Password',
+                              hint: 'Enter your password',
                               icon: Icons.lock_outline_rounded,
                               errorText: _passwordError,
                               obscureText: true,
                               hasVisibilityToggle: true,
                               keyboardType: TextInputType.text,
                               textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
                               onChanged: _clearPasswordError,
                               onSubmitted: (_) => _submit(),
                             ),
@@ -323,6 +343,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             Wrap(
                               alignment: WrapAlignment.spaceBetween,
                               crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
                               children: [
                                 _RememberMe(
                                   value: _rememberMe,
@@ -333,7 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 TextButton(
                                   onPressed: _openForgotPassword,
                                   style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.deepEmerald,
+                                    foregroundColor: const Color(0xFF0C8A6D),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 4,
                                     ),
@@ -351,69 +372,63 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 16),
                             AuthPrimaryButton(
-                              label: _isSubmitting ? 'Signing in...' : 'Login →',
-                              icon: Icons.login_rounded,
+                              label: _isSubmitting
+                                  ? 'Signing in...'
+                                  : 'Login →',
                               onPressed: _isSubmitting ? null : () => _submit(),
                             ),
                             const SizedBox(height: 12),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 13,
-                                  color: AppColors.mutedNavy,
-                                ),
-                                const SizedBox(width: 6),
-                                const Flexible(
-                                  child: Text(
-                                    'Use the email address you registered with.',
-                                    style: TextStyle(
-                                      color: AppColors.mutedNavy,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            const AuthDivider(),
-                            const SizedBox(height: 16),
-                            AuthGoogleButton(
-                              label: 'Continue with Google',
-                              onTap: _handleGoogleSignInDemo,
+                            const Text(
+                              'Use the email address you registered with.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Color(0xFF7B8D95),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w400,
+                              ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      const AuthDivider(label: 'or sign in with'),
+                      const SizedBox(height: 16),
+                      AuthSocialButtons(
+                        onGoogle: _handleGoogleSignInDemo,
+                        onApple: _handleGoogleSignInDemo,
+                        onFaceId: _handleGoogleSignInDemo,
+                      ),
+                      const SizedBox(height: 20),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const Text(
-                            "Don't have an account? ",
+                            'New to MediTree? ',
                             style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 12.8,
+                              color: Color(0xFF445A64),
+                              fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                           TextButton(
                             onPressed: _openSignUp,
                             style: TextButton.styleFrom(
-                              foregroundColor: AppColors.deepEmerald,
-                              padding: EdgeInsets.zero,
+                              foregroundColor: const Color(0xFF0C8A6D),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 6,
+                              ),
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                             child: const Text(
                               'Sign Up',
                               style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -431,6 +446,117 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
+class _RoleSelector extends StatelessWidget {
+  const _RoleSelector({required this.selected, required this.onChanged});
+
+  final UserRole selected;
+  final ValueChanged<UserRole> onChanged;
+
+  IconData _iconFor(UserRole role) {
+    switch (role) {
+      case UserRole.patient:
+        return Icons.person_add_alt_1_rounded;
+      case UserRole.provider:
+        return Icons.medical_services_outlined;
+      case UserRole.admin:
+        return Icons.verified_user_outlined;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEDF4F1),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          for (final role in UserRole.values)
+            Expanded(
+              child: _RoleSegment(
+                key: Key('login-role-${role.name}'),
+                label: role.label,
+                icon: _iconFor(role),
+                selected: selected == role,
+                onTap: () => onChanged(role),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoleSegment extends StatelessWidget {
+  const _RoleSegment({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color foreground = selected ? Colors.white : const Color(0xFF5E727B);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        height: 36,
+        decoration: BoxDecoration(
+          gradient: selected
+              ? const LinearGradient(
+                  colors: [Color(0xFF12A07F), Color(0xFF0A7F67)],
+                )
+              : null,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFF0A7F67).withValues(alpha: 0.22),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
+        ),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: foreground),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _RememberMe extends StatelessWidget {
   const _RememberMe({required this.value, required this.onChanged});
 
@@ -441,34 +567,36 @@ class _RememberMe extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: 20,
-              height: 20,
+              width: 18,
+              height: 18,
               child: Checkbox(
                 value: value,
                 onChanged: (bool? next) => onChanged(next ?? false),
-                side: const BorderSide(color: AppColors.border),
+                side: const BorderSide(color: Color(0xFFCBD8D4), width: 1.3),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(4),
                 ),
-                activeColor: AppColors.royal,
+                activeColor: const Color(0xFF0E9F7C),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.compact,
               ),
             ),
-            const SizedBox(width: 8),
-            const Text(
-              'Remember me',
-              style: TextStyle(
-                color: AppColors.mutedNavy,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+            const SizedBox(width: 7),
+            const Flexible(
+              child: Text(
+                'Remember me',
+                style: TextStyle(
+                  color: Color(0xFF445A64),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ],

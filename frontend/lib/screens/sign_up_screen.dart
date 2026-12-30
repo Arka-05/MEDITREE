@@ -9,9 +9,8 @@ import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
 import '../widgets/auth/auth_divider.dart';
-import '../widgets/auth/auth_google_button.dart';
+import '../widgets/auth/auth_social_buttons.dart';
 import '../widgets/auth/auth_primary_button.dart';
-import '../widgets/auth/auth_stethoscope_illustration.dart';
 import '../widgets/auth/auth_text_field.dart';
 import '../widgets/auth/meditree_logo.dart';
 import 'main_shell.dart';
@@ -23,7 +22,8 @@ class SignUpScreen extends StatefulWidget {
     required String name,
     required String email,
     required String password,
-  })? createAccount;
+  })?
+  createAccount;
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -165,10 +165,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
       } catch (_) {}
       if (!mounted) return;
       _showMessage('Account created successfully.');
-      Navigator.of(context).pushAndRemoveUntil(
-        premiumRoute(const MainShell()),
-        (route) => false,
-      );
+      Navigator.of(
+        context,
+      ).pushAndRemoveUntil(premiumRoute(const MainShell()), (route) => false);
     } on FirebaseAuthException catch (e) {
       _showMessage(_friendlyAuthError(e));
     } catch (_) {
@@ -195,12 +194,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final Size viewport = MediaQuery.sizeOf(context);
     final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final double illustrationHeight = (viewport.height * 0.17).clamp(
-      108.0,
-      150.0,
-    );
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -210,64 +204,59 @@ class _SignUpScreenState extends State<SignUpScreen> {
           const AuthDecorations(),
           SafeArea(
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
+              padding: EdgeInsets.fromLTRB(22, 14, 22, 22 + bottomInset),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 430),
+                  constraints: const BoxConstraints(maxWidth: 400),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Stack(
                         alignment: Alignment.center,
                         children: [
+                          const MediTreeLogo(iconSize: 104, titleSize: 26),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: _BackButton(onPressed: _goBack),
                           ),
-                          const MediTreeLogo(iconSize: 54, titleSize: 25),
                         ],
                       ),
-                      SizedBox(height: illustrationHeight * 0.1),
-                      SizedBox(
-                        height: illustrationHeight,
-                        child: const Center(
-                          child: AuthStethoscopeIllustration(),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Create Your Account',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF122F38),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.7,
                         ),
                       ),
-                      SizedBox(height: illustrationHeight * 0.08),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Join MediTree for better health care',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF6E8089),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
                       AuthCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
-                              'Create Your Account',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.darkNavy,
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.8,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Join MediTree for better health care',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 12.8,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 22),
                             AuthTextField(
                               key: const Key('signup-name'),
                               controller: _nameController,
                               focusNode: _nameFocus,
-                              hint: 'Full Name',
+                              label: 'Full Name',
+                              hint: 'Enter your full name',
                               icon: Icons.person_outline_rounded,
                               errorText: _nameError,
                               textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
                               onSubmitted: (_) => _focus(_emailFocus),
                             ),
                             const SizedBox(height: 12),
@@ -275,11 +264,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               key: const Key('signup-email'),
                               controller: _emailController,
                               focusNode: _emailFocus,
-                              hint: 'Email Address',
+                              label: 'Email Address',
+                              hint: 'Enter your email address',
                               icon: Icons.mail_outline_rounded,
                               errorText: _emailError,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
                               onSubmitted: (_) => _focus(_phoneFocus),
                             ),
                             const SizedBox(height: 12),
@@ -287,11 +278,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               key: const Key('signup-phone'),
                               controller: _phoneController,
                               focusNode: _phoneFocus,
-                              hint: 'Phone Number',
+                              label: 'Phone Number',
+                              hint: 'Enter your phone number',
                               icon: Icons.phone_outlined,
                               errorText: _phoneError,
                               keyboardType: TextInputType.phone,
                               textInputAction: TextInputAction.next,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumber,
+                              ],
                               onSubmitted: (_) => _focus(_passwordFocus),
                             ),
                             const SizedBox(height: 12),
@@ -299,7 +294,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               key: const Key('signup-password'),
                               controller: _passwordController,
                               focusNode: _passwordFocus,
-                              hint: 'Password',
+                              label: 'Password',
+                              hint: 'Create a password',
                               icon: Icons.lock_outline_rounded,
                               errorText: _passwordError,
                               obscureText: true,
@@ -307,6 +303,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               visibilityToggleKey: const Key(
                                 'signup-password-visibility-toggle',
                               ),
+                              autofillHints: const [AutofillHints.newPassword],
                               textInputAction: TextInputAction.next,
                               onSubmitted: (_) => _focus(_confirmFocus),
                             ),
@@ -315,7 +312,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               key: const Key('signup-confirm-password'),
                               controller: _confirmController,
                               focusNode: _confirmFocus,
-                              hint: 'Confirm Password',
+                              label: 'Confirm Password',
+                              hint: 'Re-enter your password',
                               icon: Icons.lock_outline_rounded,
                               errorText: _confirmError,
                               obscureText: true,
@@ -323,66 +321,61 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               visibilityToggleKey: const Key(
                                 'signup-confirm-visibility-toggle',
                               ),
+                              autofillHints: const [AutofillHints.newPassword],
                               textInputAction: TextInputAction.done,
                               onSubmitted: (_) => _submit(),
                             ),
-                            const SizedBox(height: 20),
-                            AuthPrimaryButton(
-                              label:
-                                  _isSubmitting ? 'Creating account...' : 'Sign Up →',
-                              icon: Icons.person_add_alt_1_rounded,
-                              onPressed: _isSubmitting ? null : () => _submit(),
-                            ),
-                            const SizedBox(height: 20),
-                            const AuthDivider(),
-                            const SizedBox(height: 16),
-                            AuthGoogleButton(onTap: _handleGoogleSignUp),
                             const SizedBox(height: 18),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                const Text(
-                                  'Already have an account?',
-                                  style: TextStyle(
-                                    color: AppColors.muted,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _goBack,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.deepEmerald,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Login',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 15,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                            AuthPrimaryButton(
+                              label: _isSubmitting
+                                  ? 'Creating account...'
+                                  : 'Sign Up →',
+                              onPressed: _isSubmitting ? null : () => _submit(),
                             ),
                           ],
                         ),
+                      ),
+                      const SizedBox(height: 18),
+                      const AuthDivider(label: 'or sign up with'),
+                      const SizedBox(height: 16),
+                      AuthSocialButtons(
+                        onGoogle: _handleGoogleSignUp,
+                        onApple: _handleGoogleSignUp,
+                        onFaceId: _handleGoogleSignUp,
+                      ),
+                      const SizedBox(height: 18),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text(
+                            'Already have an account? ',
+                            style: TextStyle(
+                              color: Color(0xFF445A64),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _goBack,
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF0C8A6D),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Login →',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -403,30 +396,25 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.border, width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.deepTeal.withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(
+        side: BorderSide(color: Color(0xFFDCE8E4), width: 1.1),
       ),
-      child: IconButton(
-        key: const Key('signup-back'),
-        padding: EdgeInsets.zero,
-        icon: const Icon(
-          Icons.arrow_back_ios_new_rounded,
-          color: Color(0xFF0E6B63),
-          size: 18,
+      elevation: 0,
+      shadowColor: Colors.black26,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed,
+        child: const SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Color(0xFF17323B),
+            size: 17,
+          ),
         ),
-        onPressed: onPressed,
       ),
     );
   }

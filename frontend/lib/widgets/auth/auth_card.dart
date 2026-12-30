@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -8,8 +6,8 @@ class AuthCard extends StatelessWidget {
   const AuthCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.fromLTRB(20, 24, 20, 20),
-    this.radius = 38,
+    this.padding = const EdgeInsets.fromLTRB(18, 18, 18, 16),
+    this.radius = 20,
   });
 
   final Widget child;
@@ -22,38 +20,23 @@ class AuthCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: borderRadius,
+        border: Border.all(color: const Color(0xFFE4F0EC), width: 1),
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepEmerald.withValues(alpha: 0.12),
-            blurRadius: 30,
-            offset: const Offset(0, 14),
+            color: const Color(0xFF0E6B57).withValues(alpha: 0.07),
+            blurRadius: 26,
+            offset: const Offset(0, 10),
           ),
           BoxShadow(
-            color: AppColors.aquaLight.withValues(alpha: 0.7),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+            color: AppColors.deepEmerald.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.95),
-              borderRadius: borderRadius,
-              border: Border.all(
-                color: AppColors.border.withValues(alpha: 0.95),
-                width: 1.2,
-              ),
-            ),
-            child: child,
-          ),
-        ),
-      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
-
 class AuthDivider extends StatelessWidget {
   const AuthDivider({super.key, this.label = 'or'});
 
@@ -11,19 +9,28 @@ class AuthDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Expanded(child: Divider(color: AppColors.border, height: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
+        const Expanded(
+          child: Divider(color: Color(0xFFDCE9E4), height: 1, thickness: 1),
+        ),
+        Flexible(
+          flex: 2,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(
+                color: Color(0xFF7E9099),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
-        const Expanded(child: Divider(color: AppColors.border, height: 1)),
+        const Expanded(
+          child: Divider(color: Color(0xFFDCE9E4), height: 1, thickness: 1),
+        ),
       ],
     );
   }

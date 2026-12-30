@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
-
 class AuthDecorations extends StatelessWidget {
   const AuthDecorations({super.key});
 
@@ -10,23 +8,22 @@ class AuthDecorations extends StatelessWidget {
     return IgnorePointer(
       child: Stack(
         children: [
-          Positioned.fill(child: CustomPaint(painter: _CrossPainter())),
           Positioned(
-            left: -18,
-            bottom: 0,
+            top: -8,
+            right: -26,
             child: SizedBox(
-              width: 130,
-              height: 150,
-              child: CustomPaint(painter: _LeafClusterPainter()),
+              width: 170,
+              height: 230,
+              child: CustomPaint(painter: _BranchPainter(mirror: false)),
             ),
           ),
           Positioned(
-            right: -10,
-            bottom: 8,
+            left: -34,
+            bottom: -18,
             child: SizedBox(
-              width: 140,
-              height: 100,
-              child: CustomPaint(painter: _HeartEcgPainter()),
+              width: 170,
+              height: 240,
+              child: CustomPaint(painter: _BranchPainter(mirror: true)),
             ),
           ),
         ],
@@ -35,166 +32,79 @@ class AuthDecorations extends StatelessWidget {
   }
 }
 
-class _CrossPainter extends CustomPainter {
+class _BranchPainter extends CustomPainter {
+  const _BranchPainter({required this.mirror});
+
+  final bool mirror;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = AppColors.deepTeal.withValues(alpha: 0.055)
-      ..style = PaintingStyle.fill;
+    if (mirror) {
+      canvas.save();
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
 
-    _drawCross(canvas, paint, size.width * 0.12, size.height * 0.16, 22);
-    _drawCross(canvas, paint, size.width * 0.86, size.height * 0.11, 16);
-    _drawCross(canvas, paint, size.width * 0.7, size.height * 0.72, 12);
-  }
-
-  void _drawCross(Canvas canvas, Paint paint, double x, double y, double size) {
-    final Radius radius = Radius.circular(size * 0.18);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(x - size * 0.13, y - size * 0.5, size * 0.26, size),
-        radius,
-      ),
-      paint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(x - size * 0.5, y - size * 0.13, size, size * 0.26),
-        radius,
-      ),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _LeafClusterPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
     final Paint stem = Paint()
-      ..color = AppColors.deepEmerald.withValues(alpha: 0.22)
+      ..color = const Color(0xFFBFE7D7).withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
+      ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawLine(
-      Offset(size.width * 0.42, size.height),
-      Offset(size.width * 0.62, size.height * 0.22),
-      stem,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.48, size.height * 0.82),
-      Offset(size.width * 0.12, size.height * 0.46),
-      stem,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.54, size.height * 0.6),
-      Offset(size.width * 0.94, size.height * 0.38),
-      stem,
-    );
-
-    _leaf(
-      canvas,
-      Offset(size.width * 0.3, size.height * 0.52),
-      27,
-      -0.5,
-      const Color(0x3A20B98C),
-    );
-    _leaf(
-      canvas,
-      Offset(size.width * 0.72, size.height * 0.42),
-      25,
-      0.55,
-      const Color(0x3310B981),
-    );
-    _leaf(
-      canvas,
-      Offset(size.width * 0.6, size.height * 0.2),
-      22,
-      -0.2,
-      const Color(0x2E078C68),
-    );
-    _leaf(
-      canvas,
-      Offset(size.width * 0.5, size.height * 0.86),
-      24,
-      0.25,
-      const Color(0x2AB8F3E5),
-    );
-  }
-
-  void _leaf(
-    Canvas canvas,
-    Offset center,
-    double radius,
-    double angle,
-    Color color,
-  ) {
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(angle);
-    canvas.drawOval(
-      Rect.fromLTWH(-radius, -radius * 0.45, radius * 2, radius * 0.9),
-      Paint()..color = color,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _HeartEcgPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint outline = Paint()
-      ..color = AppColors.deepEmerald.withValues(alpha: 0.28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final double centerX = size.width * 0.5;
-    final double centerY = size.height * 0.42;
-    final double heartSize = size.height * 0.27;
-    final Path heart = Path()
-      ..moveTo(centerX, centerY + heartSize * 0.42)
+    final Path main = Path()
+      ..moveTo(size.width * 0.92, size.height * 0.02)
       ..cubicTo(
-        centerX - heartSize * 0.9,
-        centerY - heartSize * 0.15,
-        centerX - heartSize * 0.55,
-        centerY - heartSize * 0.78,
-        centerX,
-        centerY - heartSize * 0.3,
-      )
-      ..cubicTo(
-        centerX + heartSize * 0.55,
-        centerY - heartSize * 0.78,
-        centerX + heartSize * 0.9,
-        centerY - heartSize * 0.15,
-        centerX,
-        centerY + heartSize * 0.42,
-      )
-      ..close();
-    canvas.drawPath(heart, outline);
+        size.width * 0.78,
+        size.height * 0.28,
+        size.width * 0.62,
+        size.height * 0.5,
+        size.width * 0.38,
+        size.height * 0.9,
+      );
+    canvas.drawPath(main, stem);
 
-    final Paint ecg = Paint()
-      ..color = AppColors.deepTeal.withValues(alpha: 0.3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final Path line = Path()
-      ..moveTo(0, size.height * 0.86)
-      ..lineTo(size.width * 0.2, size.height * 0.86)
-      ..lineTo(size.width * 0.3, size.height * 0.72)
-      ..lineTo(size.width * 0.4, size.height * 0.96)
-      ..lineTo(size.width * 0.52, size.height * 0.86)
-      ..lineTo(size.width, size.height * 0.86);
-    canvas.drawPath(line, ecg);
+    final Path side = Path()
+      ..moveTo(size.width * 0.66, size.height * 0.42)
+      ..cubicTo(
+        size.width * 0.52,
+        size.height * 0.34,
+        size.width * 0.4,
+        size.height * 0.28,
+        size.width * 0.22,
+        size.height * 0.18,
+      );
+    canvas.drawPath(side, stem);
+
+    void leaf(Offset center, double radius, double angle, double alpha) {
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(angle);
+      final Path leafPath = Path()
+        ..moveTo(-radius, 0)
+        ..quadraticBezierTo(0, -radius * 0.62, radius, 0)
+        ..quadraticBezierTo(0, radius * 0.62, -radius, 0)
+        ..close();
+      canvas.drawPath(
+        leafPath,
+        Paint()..color = const Color(0xFFA9E4CE).withValues(alpha: alpha),
+      );
+      canvas.restore();
+    }
+
+    leaf(Offset(size.width * 0.72, size.height * 0.2), 20, -0.75, 0.34);
+    leaf(Offset(size.width * 0.85, size.height * 0.34), 23, 0.55, 0.30);
+    leaf(Offset(size.width * 0.58, size.height * 0.42), 19, -0.9, 0.30);
+    leaf(Offset(size.width * 0.74, size.height * 0.56), 22, 0.45, 0.26);
+    leaf(Offset(size.width * 0.44, size.height * 0.64), 18, -0.85, 0.26);
+    leaf(Offset(size.width * 0.58, size.height * 0.76), 19, 0.32, 0.22);
+    leaf(Offset(size.width * 0.35, size.height * 0.34), 16, -0.55, 0.28);
+    leaf(Offset(size.width * 0.28, size.height * 0.14), 17, 0.25, 0.24);
+    leaf(Offset(size.width * 0.45, size.height * 0.88), 16, 0.15, 0.18);
+
+    if (mirror) canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BranchPainter oldDelegate) =>
+      oldDelegate.mirror != mirror;
 }

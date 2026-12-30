@@ -6,6 +6,7 @@ import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../widgets/benefits_strip.dart';
 import '../widgets/hero_banner.dart';
+import '../widgets/home_background.dart';
 import '../widgets/home_header.dart';
 import '../widgets/home_service_tile.dart';
 import '../widgets/nearby_care_map.dart';
@@ -14,6 +15,7 @@ import '../widgets/service_icon_badge.dart';
 import 'emergency_bot_screen.dart';
 import 'notifications_screen.dart';
 import 'nearby_hospitals_screen.dart';
+import 'pharmacy_order_screen.dart';
 import 'services/ambulance_screen.dart';
 import 'services/service_catalog_screen.dart';
 
@@ -59,70 +61,80 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: homeBackgroundGradient),
-      child: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 118),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  HomeHeader(
-                    name: state.user.firstName,
-                    unreadCount: state.unreadNotificationCount,
-                    onMenu: onOpenDrawer,
-                    onNotifications: () {
-                      Navigator.of(context)
-                          .push(premiumRoute(const NotificationsScreen()));
-                    },
-                  ),
-                  const SizedBox(height: 22),
-                  HeroBanner(onBookNow: onBookNow),
-                  const SizedBox(height: 24),
-                  SectionHeader(
-                    title: 'Our Services',
-                    actionLabel: 'View All',
-                    onAction: () => _showAllServices(context),
-                  ),
-                  const SizedBox(height: 12),
-                  _ServicesGrid(
-                    services: [
-                      for (final type in _gridServices) _itemFor(type),
-                    ],
-                    descriptions: _homeServiceDescriptions,
-                    onTap: (type) => _openService(context, type),
-                  ),
-                  const SizedBox(height: 24),
-                  NearbyCareMapSection(
-                    onViewAll: () {
-                      Navigator.of(context)
-                          .push(premiumRoute(const NearbyHospitalsScreen()));
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  BenefitsStrip(
-                    benefits: benefits,
-                    backgroundColor: Colors.white,
-                    borderColor: const Color(0xFFE6EFEC),
-                    onTap: (benefit) {
-                      if (benefit.title == '24x7 Support') {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const HomeBackground(),
+        SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 118),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    HomeHeader(
+                      name: state.user.firstName,
+                      unreadCount: state.unreadNotificationCount,
+                      onMenu: onOpenDrawer,
+                      onNotifications: () {
                         Navigator.of(context)
-                            .push(premiumRoute(const EmergencyBotScreen()));
-                      }
-                    },
-                  ),
-                ],
+                            .push(premiumRoute(const NotificationsScreen()));
+                      },
+                    ),
+                    const SizedBox(height: 22),
+                    HeroBanner(onBookNow: onBookNow),
+                    const SizedBox(height: 24),
+                    SectionHeader(
+                      title: 'Our Services',
+                      actionLabel: 'View All',
+                      onAction: () => _showAllServices(context),
+                    ),
+                    const SizedBox(height: 12),
+                    _ServicesGrid(
+                      services: [
+                        for (final type in _gridServices) _itemFor(type),
+                      ],
+                      descriptions: _homeServiceDescriptions,
+                      onTap: (type) => _openService(context, type),
+                    ),
+                    const SizedBox(height: 24),
+                    _MyOrdersCard(
+                      onTap: () {
+                        Navigator.of(context)
+                            .push(premiumRoute(const PharmacyOrdersScreen()));
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    NearbyCareMapSection(
+                      onViewAll: () {
+                        Navigator.of(context)
+                            .push(premiumRoute(const NearbyHospitalsScreen()));
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    BenefitsStrip(
+                      benefits: benefits,
+                      backgroundColor: Colors.white,
+                      borderColor: const Color(0xFFE6EFEC),
+                      onTap: (benefit) {
+                        if (benefit.title == '24x7 Support') {
+                          Navigator.of(context)
+                              .push(premiumRoute(const EmergencyBotScreen()));
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -235,6 +247,90 @@ class _ServicesGrid extends StatelessWidget {
   }
 }
 
+class _MyOrdersCard extends StatelessWidget {
+  const _MyOrdersCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('dashboard-my-orders'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.emerald.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.receipt_long_outlined,
+                    color: AppColors.emerald,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'My Orders',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'View and track your medicine orders',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.subtle,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ServiceSheetTile extends StatelessWidget {
   const _ServiceSheetTile({required this.service, required this.onTap});
 
@@ -264,10 +360,10 @@ class _ServiceSheetTile extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: Row(
               children: [
-                ServiceIconBadge(type: service.type, size: 42, radius: 12),
+                ServiceIconBadge(type: service.type, size: 38, radius: 11),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

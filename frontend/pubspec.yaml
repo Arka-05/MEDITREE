@@ -72,6 +72,8 @@ flutter:
     - assets/images/services/
     - assets/images/hero/
     - assets/images/auth/google_g.png
+    - assets/images/meditree_logo.png
+    - assets/images/backgrounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

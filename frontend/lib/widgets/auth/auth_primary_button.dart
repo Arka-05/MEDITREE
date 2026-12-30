@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
-
 class AuthPrimaryButton extends StatefulWidget {
   const AuthPrimaryButton({
     super.key,
     required this.label,
     required this.onPressed,
-    this.height = 55,
+    this.height = 52,
     this.icon,
   });
 
@@ -32,27 +30,27 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
       onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
       onTap: widget.onPressed,
       child: AnimatedScale(
-        scale: _pressed ? 0.98 : 1,
-        duration: const Duration(milliseconds: 140),
+        scale: _pressed ? 0.985 : 1,
+        duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 160),
           height: widget.height,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
               colors: enabled
-                  ? const [AppColors.deepEmerald, AppColors.freshGreenBright]
+                  ? const [Color(0xFF11A080), Color(0xFF0A7C64)]
                   : const [Color(0xFF9CA3AF), Color(0xFFB0B7C3)],
             ),
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(13),
             boxShadow: [
               BoxShadow(
-                color: (enabled ? AppColors.deepEmerald : Colors.grey)
-                    .withValues(alpha: 0.28),
-                blurRadius: 18,
-                offset: Offset(0, _pressed ? 5 : 9),
+                color: const Color(0xFF0A7C64)
+                    .withValues(alpha: enabled ? 0.24 : 0.12),
+                blurRadius: 16,
+                offset: Offset(0, _pressed ? 4 : 8),
               ),
             ],
           ),
@@ -64,8 +62,8 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (widget.icon != null) ...[
-                  Icon(widget.icon, color: Colors.white, size: 19),
-                  const SizedBox(width: 9),
+                  Icon(widget.icon, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
                 ],
                 Flexible(
                   child: Text(
@@ -75,8 +73,8 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
                     ),
                   ),
                 ),

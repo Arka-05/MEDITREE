@@ -9,6 +9,7 @@ class AuthTextField extends StatefulWidget {
     required this.focusNode,
     required this.hint,
     required this.icon,
+    this.label,
     this.errorText,
     this.obscureText = false,
     this.hasVisibilityToggle = false,
@@ -17,12 +18,14 @@ class AuthTextField extends StatefulWidget {
     this.textInputAction,
     this.onSubmitted,
     this.onChanged,
+    this.autofillHints,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final String hint;
   final IconData icon;
+  final String? label;
   final String? errorText;
   final bool obscureText;
   final bool hasVisibilityToggle;
@@ -31,6 +34,7 @@ class AuthTextField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
+  final Iterable<String>? autofillHints;
 
   @override
   State<AuthTextField> createState() => _AuthTextFieldState();
@@ -73,18 +77,13 @@ class _AuthTextFieldState extends State<AuthTextField> {
     final Color borderColor = hasError
         ? AppColors.danger
         : focused
-        ? AppColors.deepEmerald
-        : AppColors.border;
-    final Color iconBackground = hasError
-        ? AppColors.danger.withValues(alpha: 0.1)
-        : focused
-        ? AppColors.deepEmerald.withValues(alpha: 0.12)
-        : AppColors.aquaMist;
+        ? const Color(0xFF0E9F7C)
+        : const Color(0xFFD6E4DF);
     final Color iconColor = hasError
         ? AppColors.danger
         : focused
-        ? AppColors.deepEmerald
-        : AppColors.deepTeal;
+        ? const Color(0xFF0E9F7C)
+        : const Color(0xFF8FA1A8);
 
     final Widget? suffix = widget.hasVisibilityToggle
         ? IconButton(
@@ -96,33 +95,31 @@ class _AuthTextFieldState extends State<AuthTextField> {
                   ? Icons.visibility_off_outlined
                   : Icons.visibility_outlined,
               size: 19,
-              color: AppColors.darkNavy.withValues(alpha: 0.7),
+              color: const Color(0xFF84969E),
             ),
             onPressed: () => setState(() => _obscured = !_obscured),
           )
         : null;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+    final Widget field = AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: borderColor,
-          width: focused || hasError ? 1.7 : 1.2,
+          width: focused || hasError ? 1.6 : 1.1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: hasError
-                ? AppColors.danger.withValues(alpha: 0.08)
-                : focused
-                ? AppColors.deepEmerald.withValues(alpha: 0.12)
-                : AppColors.aquaLight.withValues(alpha: 0.45),
-            blurRadius: focused || hasError ? 16 : 8,
-            offset: Offset(0, focused || hasError ? 5 : 3),
-          ),
-        ],
+        boxShadow: focused
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF0E9F7C).withValues(alpha: 0.10),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       child: TextField(
         controller: widget.controller,
@@ -132,47 +129,72 @@ class _AuthTextFieldState extends State<AuthTextField> {
         textInputAction: widget.textInputAction,
         onSubmitted: widget.onSubmitted,
         onChanged: widget.onChanged,
-        cursorColor: AppColors.deepEmerald,
+        autofillHints: widget.autofillHints,
+        cursorColor: const Color(0xFF0E9F7C),
         style: const TextStyle(
-          color: AppColors.darkNavy,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
+          color: Color(0xFF17323B),
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
           hintText: widget.hint,
           errorText: widget.errorText,
           errorMaxLines: 2,
           filled: false,
+          isDense: true,
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
           errorBorder: InputBorder.none,
           focusedErrorBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          prefixIcon: Padding(
-            padding: const EdgeInsets.only(left: 10, right: 8),
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(color: iconBackground, shape: BoxShape.circle),
-              child: Icon(widget.icon, size: 18, color: iconColor),
-            ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 15,
           ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 56, minHeight: 34),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 13, right: 8),
+            child: Icon(widget.icon, size: 19, color: iconColor),
+          ),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 44,
+            minHeight: 40,
+          ),
           suffixIcon: suffix,
-          suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 34),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 44,
+            minHeight: 40,
+          ),
           hintStyle: const TextStyle(
-            color: AppColors.subtle,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w500,
+            color: Color(0xFF9AA9B1),
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
           ),
           errorStyle: const TextStyle(
             color: AppColors.danger,
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
+    );
+
+    if (widget.label == null) return field;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.label!,
+          style: const TextStyle(
+            color: Color(0xFF17323B),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 7),
+        field,
+      ],
     );
   }
 }

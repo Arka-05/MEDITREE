@@ -111,20 +111,11 @@ class AppDrawer extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
             child: Row(
               children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.royal, AppColors.sky],
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.health_and_safety_rounded,
-                    color: Colors.white,
-                    size: 16,
-                  ),
+                Image.asset(
+                  'assets/images/meditree_logo.png',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.contain,
                 ),
                 const SizedBox(width: 9),
                 const Column(
@@ -173,43 +164,38 @@ class _DrawerHeader extends StatelessWidget {
         24,
       ),
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.royalDark, AppColors.royal, Color(0xFF3B82F6)],
+        image: DecorationImage(
+          image: AssetImage('assets/images/backgrounds/drawer_header_bg.jpeg'),
+          fit: BoxFit.cover,
+          alignment: Alignment.centerRight,
         ),
         borderRadius: BorderRadius.only(bottomRight: Radius.circular(30)),
       ),
       child: Stack(
         children: [
-          Positioned(
-            right: -30,
-            top: -30,
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.07),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 34,
-                    height: 34,
+                    width: 40,
+                    height: 40,
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: const Icon(
-                      Icons.health_and_safety_rounded,
                       color: Colors.white,
-                      size: 20,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.12),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Image.asset(
+                      'assets/images/meditree_logo.png',
+                      fit: BoxFit.contain,
                     ),
                   ),
                   const SizedBox(width: 9),
@@ -229,7 +215,7 @@ class _DrawerHeader extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.sky.withValues(alpha: 0.24),
+                      color: Colors.white.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Text(
@@ -262,7 +248,7 @@ class _DrawerHeader extends StatelessWidget {
                       child: Text(
                         user.initials,
                         style: const TextStyle(
-                          color: AppColors.royal,
+                          color: Color(0xFF0D6B55),
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                         ),
