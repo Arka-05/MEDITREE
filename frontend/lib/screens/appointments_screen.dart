@@ -46,9 +46,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
         ),
       );
     }
@@ -94,9 +92,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
         ),
       );
       return;
@@ -118,7 +114,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
     final items = _segment == 0 ? upcoming : history;
 
     return ColoredBox(
-      color: AppColors.background,
+      color: Colors.transparent,
       child: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -185,7 +181,9 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(
                                   Icons.refresh_rounded,

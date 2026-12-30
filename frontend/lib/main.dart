@@ -16,12 +16,11 @@ import 'screens/main_shell.dart';
 import 'screens/provider/provider_portal_shell.dart';
 import 'screens/splash_screen.dart';
 import 'state/marketplace_controller.dart';
+import 'widgets/home_background.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -30,7 +29,12 @@ Future<void> main() async {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
-  runApp(HealthcareApp(initialState: AppState(), marketplaceController: MarketplaceController()));
+  runApp(
+    HealthcareApp(
+      initialState: AppState(),
+      marketplaceController: MarketplaceController(),
+    ),
+  );
 }
 
 class HealthcareApp extends StatefulWidget {
@@ -75,7 +79,8 @@ class _HealthcareAppState extends State<HealthcareApp> {
     _state = widget.initialState ?? AppState();
     _marketplace = widget.marketplaceController ?? MarketplaceController();
     _latestUser = _readCurrentUser();
-    _authStream = widget.authStateChanges?.call() ??
+    _authStream =
+        widget.authStateChanges?.call() ??
         FirebaseAuth.instance.authStateChanges();
     _authSubscription = _authStream.listen((user) {
       _latestUser = user;
@@ -161,6 +166,15 @@ class _HealthcareAppState extends State<HealthcareApp> {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           themeMode: ThemeMode.light,
+          builder: (context, child) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                const HomeBackground(),
+                child ?? const SizedBox.shrink(),
+              ],
+            );
+          },
           home: Builder(
             builder: (context) {
               final disableAnimations =
@@ -293,10 +307,12 @@ class _RoleGateState extends State<RoleGate> {
     return FutureBuilder<void>(
       future: _future,
       builder: (context, snapshot) {
-        final waiting = snapshot.connectionState == ConnectionState.waiting || controller.isResolvingRole;
+        final waiting =
+            snapshot.connectionState == ConnectionState.waiting ||
+            controller.isResolvingRole;
         if (waiting) {
           return const Scaffold(
-            backgroundColor: AppColors.background,
+            backgroundColor: Colors.transparent,
             body: Center(child: CircularProgressIndicator()),
           );
         }

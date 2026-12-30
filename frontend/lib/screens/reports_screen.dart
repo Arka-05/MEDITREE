@@ -46,7 +46,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     };
 
     return ColoredBox(
-      color: AppColors.background,
+      color: Colors.transparent,
       child: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -113,7 +113,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(
                                   Icons.refresh_rounded,

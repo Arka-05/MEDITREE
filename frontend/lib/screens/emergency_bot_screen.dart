@@ -15,8 +15,7 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [
     const _ChatMessage(
-      text:
-          "Hi, I'm MEDI-TREE's emergency assistant. Describe what happened, and I'll guide you step by step.",
+      text: "Hi, I'm MEDI-TREE's emergency assistant. Describe what happened, and I'll guide you step by step.",
       isUser: false,
     ),
   ];
@@ -64,13 +63,14 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
       });
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Something went wrong. Please try again.')),
+        const SnackBar(
+          content: Text('Something went wrong. Please try again.'),
+        ),
       );
     } finally {
       if (mounted) {
@@ -83,7 +83,7 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.aquaMist,
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: Column(
           children: [
@@ -281,7 +281,9 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
                 style: FilledButton.styleFrom(
                   padding: EdgeInsets.zero,
                   backgroundColor: AppColors.royal,
-                  disabledBackgroundColor: AppColors.royal.withValues(alpha: 0.4),
+                  disabledBackgroundColor: AppColors.royal.withValues(
+                    alpha: 0.4,
+                  ),
                   shape: const CircleBorder(),
                 ),
                 child: _loading
@@ -293,7 +295,11 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                    : const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
               ),
             ),
           ],

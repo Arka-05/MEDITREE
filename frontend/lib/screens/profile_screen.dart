@@ -189,7 +189,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final totalReports = state.reports.length;
 
     return ColoredBox(
-      color: AppColors.background,
+      color: Colors.transparent,
       child: SafeArea(
         bottom: false,
         child: SingleChildScrollView(

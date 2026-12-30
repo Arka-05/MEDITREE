@@ -79,7 +79,7 @@ abstract final class AppTheme {
     );
 
     return base.copyWith(
-      scaffoldBackgroundColor: AppColors.background,
+      scaffoldBackgroundColor: Colors.transparent,
       textTheme: _textTheme(base.textTheme),
       appBarTheme: const AppBarTheme(
         elevation: 0,
