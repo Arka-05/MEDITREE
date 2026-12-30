@@ -1,6 +1,6 @@
 import os, uuid, random
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -63,14 +63,21 @@ class Profile(BaseModel):
     allergies: str = ""
 
 class Appointment(BaseModel):
-    service: Literal["ambulance", "doctors", "hospitals", "pharmacy", "nurses", "tests"]
+    service: str = "tests"
     title: str
     subtitle: str = ""
     date: str
     time: str
-    location: str
-    price: str
+    location: str = ""
+    laboratory: str = ""
+    visitType: str = ""
+    price: Union[str, int, float] = ""
 
+    def model_post_init(self, __context):
+        if not self.location and self.laboratory:
+            self.location = self.laboratory
+        self.price = str(self.price)
+        
 class Ambulance(BaseModel):
     pickupAddress: str
     destinationAddress: str
