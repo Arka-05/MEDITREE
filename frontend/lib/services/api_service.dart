@@ -301,4 +301,13 @@ class ApiService {
 
     throw const ApiException('Could not analyze prescription. Please try again.');
   }
+
+  static Future<Map<String, dynamic>> getMap(String path) => _getMap(path);
+  static Future<List<Map<String, dynamic>>> getList(String path) => _getList(path);
+  static Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body) => _post(path, body);
+  static Future<Map<String, dynamic>> deleteJson(String path) async {
+    final data = await _send('DELETE', path);
+    if (data is Map<String, dynamic>) return data;
+    return <String, dynamic>{'ok': true};
+  }
 }

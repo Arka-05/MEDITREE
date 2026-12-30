@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/auth_preferences.dart';
+import '../models/marketplace_models.dart';
+import '../state/marketplace_controller.dart';
 import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
@@ -14,7 +16,6 @@ import '../widgets/auth/auth_stethoscope_illustration.dart';
 import '../widgets/auth/auth_text_field.dart';
 import '../widgets/auth/meditree_logo.dart';
 import 'forgot_password_screen.dart';
-import 'main_shell.dart';
 import 'sign_up_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -43,6 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isSubmitting = false;
   String? _identifierError;
   String? _passwordError;
+  UserRole _selectedRole = UserRole.patient;
+  ProviderType _selectedProviderType = ProviderType.doctor;
 
   @override
   void initState() {
@@ -54,10 +57,14 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final savedEmail = await AuthPreferences.savedEmail();
       final remember = await AuthPreferences.rememberMe();
+      final savedRole = UserRole.fromValue(await AuthPreferences.savedRole());
+      final savedProviderType = ProviderType.fromValue(await AuthPreferences.savedProviderType());
       if (!mounted) return;
       setState(() {
         if (savedEmail != null) _identifierController.text = savedEmail;
         _rememberMe = remember;
+        _selectedRole = savedRole;
+        _selectedProviderType = savedProviderType;
       });
     } catch (_) {}
   }
@@ -125,6 +132,18 @@ class _LoginScreenState extends State<LoginScreen> {
         rememberMe: _rememberMe,
         email: _rememberMe ? identifier : null,
       );
+      await AuthPreferences.saveRole(
+        role: _selectedRole.value,
+        providerType: _selectedRole == UserRole.provider ? _selectedProviderType.apiValue : null,
+      );
+      if (!mounted) return;
+      final marketplace = MarketplaceScope.maybeOf(context);
+      if (marketplace != null) {
+        await marketplace.resolveRoleForCurrentUser(
+          selectedRole: _selectedRole,
+          selectedProviderType: _selectedRole == UserRole.provider ? _selectedProviderType : null,
+        );
+      }
       if (!mounted) return;
       final state = AppScope.of(context);
       try {
@@ -134,7 +153,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       if (!mounted) return;
       _showMessage('Signed in successfully.');
-      Navigator.of(context).pushReplacement(premiumRoute(const MainShell()));
+      // AppGate in main.dart routes by resolved role once auth state is signed in.
     } on FirebaseAuthException catch (e) {
       _showMessage(_friendlyAuthError(e));
     } catch (_) {
@@ -229,7 +248,46 @@ class _LoginScreenState extends State<LoginScreen> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 18),
+                            const Text('Sign in as', style: TextStyle(color: AppColors.darkNavy, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final role in UserRole.values)
+                                  ChoiceChip(
+                                    key: Key('login-role-${role.name}'),
+                                    label: Text(role.label),
+                                    selected: _selectedRole == role,
+                                    onSelected: (_) => setState(() => _selectedRole = role),
+                                    selectedColor: AppColors.royal.withValues(alpha: 0.14),
+                                    labelStyle: TextStyle(
+                                      color: _selectedRole == role ? AppColors.royal : AppColors.mutedNavy,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    side: BorderSide(color: _selectedRole == role ? AppColors.royal : AppColors.border),
+                                    showCheckmark: false,
+                                  ),
+                              ],
+                            ),
+                            if (_selectedRole == UserRole.provider) ...[
+                              const SizedBox(height: 12),
+                              DropdownButtonFormField<ProviderType>(
+                                key: const Key('login-provider-type'),
+                                value: _selectedProviderType,
+                                decoration: const InputDecoration(labelText: 'Provider type'),
+                                items: [
+                                  for (final type in ProviderType.values)
+                                    DropdownMenuItem(value: type, child: Text(type.label)),
+                                ],
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  setState(() => _selectedProviderType = value);
+                                },
+                              ),
+                            ],
+                            const SizedBox(height: 18),
                             AuthTextField(
                               key: const Key('login-email'),
                               controller: _identifierController,
@@ -321,56 +379,45 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 18),
                             const AuthDivider(),
                             const SizedBox(height: 16),
-                            AuthGoogleButton(onTap: _handleGoogleSignInDemo),
-                            const SizedBox(height: 18),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                const Text(
-                                  "Don't have an account?",
-                                  style: TextStyle(
-                                    color: AppColors.muted,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _openSignUp,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.deepEmerald,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Sign Up',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 15,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                            AuthGoogleButton(
+                              label: 'Continue with Google',
+                              onTap: _handleGoogleSignInDemo,
                             ),
                           ],
                         ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text(
+                            "Don't have an account? ",
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 12.8,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _openSignUp,
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.deepEmerald,
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Sign Up',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -392,37 +439,40 @@ class _RememberMe extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 22,
-            height: 22,
-            child: Checkbox(
-              value: value,
-              onChanged: (bool? next) => onChanged(next ?? false),
-              activeColor: AppColors.deepEmerald,
-              checkColor: Colors.white,
-              side: const BorderSide(color: AppColors.border, width: 1.4),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: Checkbox(
+                value: value,
+                onChanged: (bool? next) => onChanged(next ?? false),
+                side: const BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                activeColor: AppColors.royal,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
             ),
-          ),
-          const SizedBox(width: 7),
-          const Flexible(
-            child: Text(
-              'Remember Me',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            const SizedBox(width: 8),
+            const Text(
+              'Remember me',
               style: TextStyle(
                 color: AppColors.mutedNavy,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

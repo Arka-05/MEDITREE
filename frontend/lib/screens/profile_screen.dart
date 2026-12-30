@@ -5,6 +5,7 @@ import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/auth_preferences.dart';
+import '../state/marketplace_controller.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/gradient_button.dart';
 import 'edit_profile_screen.dart';
@@ -25,10 +26,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _logout(BuildContext context) async {
     if (_isSigningOut) return;
     final state = AppScope.of(context);
+    final marketplace = MarketplaceScope.maybeOf(context);
     final navigator = Navigator.of(context, rootNavigator: true);
     setState(() => _isSigningOut = true);
     try {
-      await AuthPreferences.clear();
+      await AuthPreferences.clearSession();
+      await marketplace?.clearSession();
       if (!context.mounted) return;
       if (widget.signOut != null) {
         await widget.signOut!();
