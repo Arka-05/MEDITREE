@@ -39,6 +39,8 @@ class _AiSupportButtonState extends State<AiSupportButton>
 
   @override
   Widget build(BuildContext context) {
+    final double buttonSize = MediaQuery.sizeOf(context).width < 360 ? 86 : 96;
+
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
@@ -69,26 +71,24 @@ class _AiSupportButtonState extends State<AiSupportButton>
               curve: Curves.easeOut,
               child: Container(
                 key: const Key('ai-support-fab'),
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                width: buttonSize,
+                height: buttonSize,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF5B3FE8).withValues(alpha: 0.30),
+                      color: Color(0x5520A87A),
                       blurRadius: 20,
-                      offset: const Offset(0, 8),
+                      offset: Offset(0, 8),
                     ),
                     BoxShadow(
-                      color: const Color(0xFF12B8C8).withValues(alpha: 0.22),
-                      blurRadius: 26,
+                      color: Color(0x44FFFFFF),
+                      blurRadius: 12,
                       spreadRadius: 2,
-                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                child: ClipOval(
                   child: Image.asset(
                     'assets/images/ai_support.png',
                     fit: BoxFit.cover,
