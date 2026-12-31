@@ -17,7 +17,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
   Future<void> _refresh() async {
     setState(() => _loading = true);
     try {
-      await MarketplaceScope.of(context).refreshForCurrentRole();
+      await MarketplaceScope.of(context).loadProviderWorkspaceData();
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
@@ -31,6 +31,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
     final profile = c.providerProfile;
+    final canManage = profile != null || c.isAdmin;
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -38,7 +39,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
         children: [
           Row(children: [
             const Expanded(child: Text('My Listings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink))),
-            FilledButton.icon(onPressed: profile == null ? null : () => _openEditor(context, profile), icon: const Icon(Icons.add), label: const Text('Add')),
+            FilledButton.icon(onPressed: canManage ? () => _openEditor(context, profile) : null, icon: const Icon(Icons.add), label: const Text('Add')),
           ]),
           const SizedBox(height: 12),
           if (_loading) const LinearProgressIndicator(),
@@ -52,7 +53,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                 isThreeLine: true,
                 trailing: IconButton(
                   icon: const Icon(Icons.edit_outlined),
-                  onPressed: profile == null ? null : () => _openEditor(context, profile, existing: item),
+                  onPressed: canManage ? () => _openEditor(context, profile, existing: item) : null,
                 ),
               ),
             ),
@@ -61,7 +62,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
     );
   }
 
-  Future<void> _openEditor(BuildContext context, ProviderProfile profile, {ServiceListing? existing}) async {
+  Future<void> _openEditor(BuildContext context, ProviderProfile? profile, {ServiceListing? existing}) async {
     final saved = await showDialog<bool>(context: context, builder: (_) => _ListingEditorDialog(profile: profile, existing: existing));
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(existing == null ? 'Listing created.' : 'Listing updated.')));
@@ -70,8 +71,8 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
 }
 
 class _ListingEditorDialog extends StatefulWidget {
-  const _ListingEditorDialog({required this.profile, this.existing});
-  final ProviderProfile profile;
+  const _ListingEditorDialog({this.profile, this.existing});
+  final ProviderProfile? profile;
   final ServiceListing? existing;
   @override
   State<_ListingEditorDialog> createState() => _ListingEditorDialogState();
@@ -81,6 +82,7 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
   late final TextEditingController _title = TextEditingController(text: widget.existing?.title ?? '');
   late final TextEditingController _desc = TextEditingController(text: widget.existing?.description ?? '');
   late final TextEditingController _price = TextEditingController(text: widget.existing?.price ?? '');
+  late ProviderType _selectedType = widget.existing?.providerType ?? widget.profile?.providerType ?? ProviderType.doctor;
   bool _active = true;
   bool _saving = false;
 
@@ -101,10 +103,21 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
+    final showTypeSelector = widget.existing == null && widget.profile == null;
     return AlertDialog(
       title: Text(widget.existing == null ? 'Add listing' : 'Edit listing'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (showTypeSelector)
+            DropdownButtonFormField<ProviderType>(
+              value: _selectedType,
+              decoration: const InputDecoration(labelText: 'Provider type'),
+              items: [
+                for (final t in ProviderType.values)
+                  DropdownMenuItem(value: t, child: Text(t.label)),
+              ],
+              onChanged: (v) => setState(() => _selectedType = v ?? _selectedType),
+            ),
           TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title')),
           TextField(controller: _desc, decoration: const InputDecoration(labelText: 'Description')),
           TextField(controller: _price, decoration: const InputDecoration(labelText: 'Price')),
@@ -118,7 +131,7 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
           try {
             if (widget.existing == null) {
               await c.createListing(
-                providerType: widget.profile.providerType,
+                providerType: widget.profile?.providerType ?? _selectedType,
                 title: _title.text.trim(),
                 description: _desc.text.trim(),
                 price: _price.text.trim(),

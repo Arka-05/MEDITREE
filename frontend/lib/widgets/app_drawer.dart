@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/app_models.dart';
 import '../core/app_theme.dart';
 import '../screens/marketplace_orders_screen.dart';
+import '../state/marketplace_controller.dart';
+import 'workspace_switcher.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({
@@ -104,6 +106,14 @@ class AppDrawer extends StatelessWidget {
                   icon: Icons.support_agent_rounded,
                   onTap: onHelp,
                 ),
+                if (MarketplaceScope.maybeOf(context)?.canSwitchWorkspace == true) ...[
+                  const SizedBox(height: 16),
+                  const Divider(height: 1),
+                  const SizedBox(height: 16),
+                  WorkspaceSwitcherSection(
+                    onBeforeSwitch: () => Navigator.of(context).pop(),
+                  ),
+                ],
               ],
             ),
           ),

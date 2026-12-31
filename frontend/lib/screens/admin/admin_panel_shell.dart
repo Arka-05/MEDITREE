@@ -1,7 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
+import '../../core/auth_preferences.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import '../../widgets/workspace_switcher.dart';
 import 'admin_audit_log_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'admin_operations_screen.dart';
@@ -16,6 +20,7 @@ class AdminPanelShell extends StatefulWidget {
 
 class _AdminPanelShellState extends State<AdminPanelShell> {
   int _index = 0;
+  bool _signingOut = false;
 
   @override
   void initState() {
@@ -23,13 +28,31 @@ class _AdminPanelShellState extends State<AdminPanelShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       try {
-        await MarketplaceScope.of(context).refreshForCurrentRole();
+        await MarketplaceScope.of(context).refreshForActiveWorkspace();
       } catch (e) {
         if (!mounted) return;
         final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     });
+  }
+
+  Future<void> _logout() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    final marketplace = MarketplaceScope.of(context);
+    try {
+      await AuthPreferences.clearSession();
+      await marketplace.clearSession();
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to sign out. Please try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   @override
@@ -49,11 +72,39 @@ class _AdminPanelShellState extends State<AdminPanelShell> {
       (icon: Icons.history_rounded, label: 'Audit'),
     ];
 
+    final appBar = AppBar(
+      backgroundColor: Colors.white.withValues(alpha: 0.92),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      title: const Text(
+        'Admin Panel',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: AppColors.ink,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      actions: [
+        const Center(child: WorkspaceSwitcherButton()),
+        const SizedBox(width: 4),
+        IconButton(
+          key: const Key('admin-logout-button'),
+          tooltip: 'Logout',
+          onPressed: _signingOut ? null : _logout,
+          icon: const Icon(Icons.logout_rounded, color: AppColors.muted),
+        ),
+        const SizedBox(width: 4),
+      ],
+    );
+
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 980;
-      final content = SafeArea(child: pages[_index]);
+      final content = SafeArea(top: false, child: pages[_index]);
       if (wide) {
         return Scaffold(
+          appBar: appBar,
           body: Row(children: [
             NavigationRail(
               selectedIndex: _index,
@@ -67,6 +118,7 @@ class _AdminPanelShellState extends State<AdminPanelShell> {
         );
       }
       return Scaffold(
+        appBar: appBar,
         body: content,
         bottomNavigationBar: NavigationBar(
           selectedIndex: _index,

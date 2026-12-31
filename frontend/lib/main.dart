@@ -248,7 +248,7 @@ class _AppGateContent extends StatelessWidget {
           return const LoginScreen();
         }
         if (resolvedStartupUid == user.uid && !controller.isResolvingRole) {
-          return _roleShellFor(controller.role);
+          return _workspaceShellFor(controller);
         }
         return RoleGate(user: user, resolveRole: resolveRole);
       },
@@ -256,14 +256,24 @@ class _AppGateContent extends StatelessWidget {
   }
 }
 
-Widget _roleShellFor(UserRole role) {
-  switch (role) {
-    case UserRole.admin:
-      return const AdminPanelShell();
-    case UserRole.provider:
-      return const ProviderPortalShell();
-    case UserRole.patient:
-      return const MainShell();
+Widget _workspaceShellFor(MarketplaceController controller) {
+  final workspace = controller.activeWorkspace;
+  switch (workspace) {
+    case AppWorkspace.admin:
+      return const KeyedSubtree(
+        key: ValueKey('workspace-admin'),
+        child: AdminPanelShell(),
+      );
+    case AppWorkspace.provider:
+      return const KeyedSubtree(
+        key: ValueKey('workspace-provider'),
+        child: ProviderPortalShell(),
+      );
+    case AppWorkspace.patient:
+      return const KeyedSubtree(
+        key: ValueKey('workspace-patient'),
+        child: MainShell(),
+      );
   }
 }
 
@@ -339,7 +349,7 @@ class _RoleGateState extends State<RoleGate> {
             ),
           );
         }
-        return _roleShellFor(controller.role);
+        return _workspaceShellFor(controller);
       },
     );
   }

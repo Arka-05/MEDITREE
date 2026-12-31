@@ -25,6 +25,74 @@ enum UserRole {
   }
 }
 
+enum AppWorkspace {
+  patient,
+  provider,
+  admin;
+
+  String get label {
+    switch (this) {
+      case AppWorkspace.patient:
+        return 'Patient App';
+      case AppWorkspace.provider:
+        return 'Provider Portal';
+      case AppWorkspace.admin:
+        return 'Admin Panel';
+    }
+  }
+
+  String get shortLabel {
+    switch (this) {
+      case AppWorkspace.patient:
+        return 'Patient';
+      case AppWorkspace.provider:
+        return 'Provider';
+      case AppWorkspace.admin:
+        return 'Admin';
+    }
+  }
+
+  String get subtitle {
+    switch (this) {
+      case AppWorkspace.patient:
+        return 'Book care & view reports';
+      case AppWorkspace.provider:
+        return 'Manage listings & orders';
+      case AppWorkspace.admin:
+        return 'Verify providers & monitor ops';
+    }
+  }
+
+  static AppWorkspace defaultForRole(UserRole role) {
+    switch (role) {
+      case UserRole.admin:
+        return AppWorkspace.admin;
+      case UserRole.provider:
+        return AppWorkspace.provider;
+      case UserRole.patient:
+        return AppWorkspace.patient;
+    }
+  }
+
+  static List<AppWorkspace> allowedForRole(UserRole role) {
+    switch (role) {
+      case UserRole.admin:
+        return const [
+          AppWorkspace.admin,
+          AppWorkspace.provider,
+          AppWorkspace.patient,
+        ];
+      case UserRole.provider:
+        return const [
+          AppWorkspace.provider,
+          AppWorkspace.patient,
+        ];
+      case UserRole.patient:
+        return const [AppWorkspace.patient];
+    }
+  }
+}
+
 enum ProviderType {
   doctor,
   hospital,

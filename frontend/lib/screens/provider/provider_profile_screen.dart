@@ -6,6 +6,7 @@ import '../../core/auth_preferences.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import '../login_screen.dart';
+import 'provider_onboarding_screen.dart';
 
 class ProviderProfileScreen extends StatefulWidget {
   const ProviderProfileScreen({super.key});
@@ -53,15 +54,54 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
     final p = c.providerProfile;
+    final isAdminWithoutProfile = c.isAdmin && p == null;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const Text('Provider Profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
         const SizedBox(height: 12),
-        Card(child: ListTile(title: const Text('Name'), subtitle: Text(p?.displayName ?? '-'))),
-        Card(child: ListTile(title: const Text('Owner'), subtitle: Text(p?.ownerName ?? '-'))),
+        if (isAdminWithoutProfile) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Admin Preview Mode',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'No provider profile is linked to this admin account. Submit a test profile only if you want to test provider onboarding.',
+                    style: TextStyle(color: AppColors.mutedNavy, height: 1.4),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(title: const Text('Provider Onboarding')),
+                            body: const SafeArea(child: ProviderOnboardingScreen()),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.storefront_outlined, size: 18),
+                    label: const Text('Submit Test Provider Profile'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Card(child: ListTile(title: const Text('Account Role'), subtitle: Text(c.role.label))),
+        Card(child: ListTile(title: const Text('Name'), subtitle: Text(p?.displayName ?? (c.me?.name.isNotEmpty == true ? c.me!.name : '-')))),
+        Card(child: ListTile(title: const Text('Owner'), subtitle: Text(p?.ownerName ?? (c.me?.email ?? '-')))),
         Card(child: ListTile(title: const Text('Type'), subtitle: Text(c.providerType?.label ?? '-'))),
-        Card(child: ListTile(title: const Text('Verification'), subtitle: Text(c.verificationStatus.label))),
+        Card(child: ListTile(title: const Text('Verification'), subtitle: Text(isAdminWithoutProfile ? 'Admin preview' : c.verificationStatus.label))),
         Card(child: ListTile(title: const Text('Phone'), subtitle: Text(p?.phone ?? '-'))),
         Card(child: ListTile(title: const Text('Address'), subtitle: Text(p?.address ?? '-'))),
         Card(child: ListTile(title: const Text('License'), subtitle: Text((p?.licenseNumber ?? '').isEmpty ? '-' : p!.licenseNumber))),

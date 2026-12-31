@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import '../../widgets/workspace_switcher.dart';
 import 'provider_dashboard_screen.dart';
 import 'provider_listings_screen.dart';
 import 'provider_onboarding_screen.dart';
@@ -25,7 +27,7 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       try {
-        await MarketplaceScope.of(context).refreshForCurrentRole();
+        await MarketplaceScope.of(context).loadProviderWorkspaceData();
       } catch (e) {
         if (!mounted) return;
         final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
@@ -38,8 +40,11 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
   Widget build(BuildContext context) {
     final controller = MarketplaceScope.of(context);
     final profile = controller.providerProfile;
-    final needsOnboarding = profile == null;
-    final pendingOrRejected = profile != null && controller.verificationStatus != VerificationStatus.verified;
+    final isAdmin = controller.isAdmin;
+    // Admins can always inspect listings & orders even without a provider profile.
+    final needsOnboarding = !isAdmin && profile == null;
+    final pendingOrRejected =
+        !isAdmin && profile != null && controller.verificationStatus != VerificationStatus.verified;
     final pages = <Widget>[
       const ProviderDashboardScreen(),
       needsOnboarding
@@ -55,12 +60,33 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
       (icon: Icons.person_outline_rounded, label: 'Profile'),
     ];
 
+    final appBar = AppBar(
+      backgroundColor: Colors.white.withValues(alpha: 0.92),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      title: const Text(
+        'Provider Portal',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: AppColors.ink,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      actions: const [
+        Center(child: WorkspaceSwitcherButton()),
+        SizedBox(width: 12),
+      ],
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 900;
-        final content = SafeArea(child: pages[_index]);
+        final content = SafeArea(top: false, child: pages[_index]);
         if (wide) {
           return Scaffold(
+            appBar: appBar,
             body: Row(
               children: [
                 NavigationRail(
@@ -79,6 +105,7 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
           );
         }
         return Scaffold(
+          appBar: appBar,
           body: content,
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,

@@ -14,6 +14,7 @@ class MarketplaceController extends ChangeNotifier {
 
   MeProfile? _me;
   ProviderProfile? _providerProfile;
+  AppWorkspace? _activeWorkspace;
   bool _isLoading = false;
   bool _isResolvingRole = false;
   String? _errorMessage;
@@ -31,6 +32,16 @@ class MarketplaceController extends ChangeNotifier {
 
   MeProfile? get me => _me;
   UserRole get role => _me?.role ?? UserRole.patient;
+  bool get isAdmin => role == UserRole.admin;
+  List<AppWorkspace> get availableWorkspaces => AppWorkspace.allowedForRole(role);
+  bool get canSwitchWorkspace => availableWorkspaces.length > 1;
+  AppWorkspace get activeWorkspace {
+    final allowed = availableWorkspaces;
+    final current = _activeWorkspace;
+    if (current != null && allowed.contains(current)) return current;
+    return AppWorkspace.defaultForRole(role);
+  }
+
   ProviderType? get providerType => _providerProfile?.providerType ?? _me?.providerType;
   VerificationStatus get verificationStatus =>
       _providerProfile?.status ?? _me?.providerStatus ?? VerificationStatus.pending;
@@ -49,6 +60,14 @@ class MarketplaceController extends ChangeNotifier {
 
   bool get isProviderVerified => role == UserRole.provider && verificationStatus == VerificationStatus.verified;
   bool get hasProviderApplication => _providerProfile != null || _me?.providerProfile != null;
+
+  bool setActiveWorkspace(AppWorkspace workspace) {
+    if (!availableWorkspaces.contains(workspace)) return false;
+    if (_activeWorkspace == workspace) return true;
+    _activeWorkspace = workspace;
+    notifyListeners();
+    return true;
+  }
 
   void _setLoading(bool value) {
     _isLoading = value;
@@ -77,21 +96,30 @@ class MarketplaceController extends ChangeNotifier {
   }) async {
     final current = user ?? FirebaseAuth.instance.currentUser;
     final uid = uidOverride ?? current?.uid;
+    final isSameUser = uid != null && uid == _activeUid;
     final token = ++_sessionToken;
     _activeUid = uid;
     _isResolvingRole = true;
     _errorMessage = null;
+    if (!isSameUser) {
+      _activeWorkspace = null;
+    }
     notifyListeners();
     try {
       if (uid == null) {
         _me = null;
         _providerProfile = null;
+        _activeWorkspace = null;
         return;
       }
       final me = await _repository.fetchMe();
       if (_isStale(token, uid)) return;
       _me = me;
       _providerProfile = me.providerProfile;
+      final allowed = AppWorkspace.allowedForRole(me.role);
+      if (!isSameUser || _activeWorkspace == null || !allowed.contains(_activeWorkspace)) {
+        _activeWorkspace = AppWorkspace.defaultForRole(me.role);
+      }
       // If server says provider but profile not embedded, try fetching it.
       if (me.role == UserRole.provider && _providerProfile == null) {
         try {
@@ -107,6 +135,10 @@ class MarketplaceController extends ChangeNotifier {
         _errorMessage = _message(e);
         // Keep last known role if any; otherwise fall back to patient to avoid lockout.
         _me ??= MeProfile(uid: uid ?? '', email: current?.email ?? '', name: current?.displayName ?? '', phone: '', role: UserRole.patient);
+        final allowed = AppWorkspace.allowedForRole(role);
+        if (_activeWorkspace == null || !allowed.contains(_activeWorkspace)) {
+          _activeWorkspace = AppWorkspace.defaultForRole(role);
+        }
       }
       rethrow;
     } finally {
@@ -122,7 +154,52 @@ class MarketplaceController extends ChangeNotifier {
     if (user == null) return;
     await user.getIdToken(true);
     await resolveRoleForCurrentUser(user: user);
-    await refreshForCurrentRole();
+    await refreshForActiveWorkspace();
+  }
+
+  Future<void> loadProviderWorkspaceData() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? _activeUid;
+    if (uid == null) return;
+    final token = _sessionToken;
+    _setLoading(true);
+    _errorMessage = null;
+    try {
+      final profile = await _repository.fetchMyProviderProfile();
+      if (_isStale(token, uid)) return;
+      _providerProfile = profile;
+      if (profile != null || role == UserRole.admin) {
+        final results = await Future.wait<dynamic>([
+          _repository.getMyListings(),
+          _repository.getProviderOrders(),
+        ]);
+        if (_isStale(token, uid)) return;
+        _listings = (results[0] as List).cast<ServiceListing>();
+        _orders = (results[1] as List).cast<OrderItem>();
+      } else {
+        _listings = const [];
+        _orders = const [];
+      }
+    } catch (e) {
+      if (!_isStale(token, uid)) _errorMessage = _message(e);
+      rethrow;
+    } finally {
+      if (!_isStale(token, uid)) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> refreshForActiveWorkspace() async {
+    final workspace = activeWorkspace;
+    if (workspace == AppWorkspace.admin && role == UserRole.admin) {
+      await refreshForCurrentRole();
+    } else if (workspace == AppWorkspace.provider &&
+        (role == UserRole.provider || role == UserRole.admin)) {
+      await loadProviderWorkspaceData();
+    } else {
+      await loadMyOrders();
+    }
   }
 
   Future<void> refreshForCurrentRole() async {
@@ -199,7 +276,8 @@ class MarketplaceController extends ChangeNotifier {
             email: _me!.email,
             name: _me!.name,
             phone: _me!.phone,
-            role: UserRole.provider,
+            // Preserve the server-verified role from GET /api/me.
+            role: _me!.role,
             providerType: saved.providerType,
             providerStatus: saved.status,
             providerProfile: saved,
@@ -375,6 +453,7 @@ class MarketplaceController extends ChangeNotifier {
     _activeUid = null;
     _me = null;
     _providerProfile = null;
+    _activeWorkspace = null;
     _providers = const [];
     _listings = const [];
     _orders = const [];

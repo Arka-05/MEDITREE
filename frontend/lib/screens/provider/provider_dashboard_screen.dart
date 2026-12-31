@@ -4,18 +4,35 @@ import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import 'provider_onboarding_screen.dart';
 
 class ProviderDashboardScreen extends StatelessWidget {
   const ProviderDashboardScreen({super.key});
+
+  void _openOnboarding(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Provider Onboarding')),
+          body: const SafeArea(child: ProviderOnboardingScreen()),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
     final profile = c.providerProfile;
+    final isAdminWithoutProfile = c.isAdmin && profile == null;
+    final verificationValue = isAdminWithoutProfile
+        ? 'Admin preview'
+        : c.verificationStatus.label;
+
     return RefreshIndicator(
       onRefresh: () async {
         try {
-          await c.refreshForCurrentRole();
+          await c.loadProviderWorkspaceData();
         } catch (e) {
           if (!context.mounted) return;
           final msg = e is ApiException ? e.message : e.toString();
@@ -27,16 +44,56 @@ class ProviderDashboardScreen extends StatelessWidget {
         children: [
           const Text('Provider Portal', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink)),
           const SizedBox(height: 6),
-          Text(profile?.displayName ?? 'Set up your provider profile', style: const TextStyle(color: AppColors.muted)),
+          Text(
+            profile?.displayName ??
+                (c.isAdmin
+                    ? 'Viewing as Admin (no provider profile linked)'
+                    : 'Set up your provider profile'),
+            style: const TextStyle(color: AppColors.muted),
+          ),
           const SizedBox(height: 16),
           Wrap(spacing: 12, runSpacing: 12, children: [
-            _MetricCard(label: 'Verification', value: c.verificationStatus.label),
+            _MetricCard(label: 'Verification', value: verificationValue),
             _MetricCard(label: 'Listings', value: '${c.listings.length}'),
             _MetricCard(label: 'Orders', value: '${c.orders.length}'),
             _MetricCard(label: 'Type', value: c.providerType?.label ?? '-'),
           ]),
           const SizedBox(height: 20),
-          if (c.verificationStatus != VerificationStatus.verified)
+          if (isAdminWithoutProfile)
+            Card(
+              key: const Key('admin-provider-preview-banner'),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.admin_panel_settings_rounded, size: 18, color: AppColors.purple),
+                        SizedBox(width: 8),
+                        Text(
+                          'Admin Preview Mode',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'No provider profile is linked to this admin account yet. You can still inspect and manage listings and orders directly.',
+                      style: TextStyle(color: AppColors.mutedNavy, height: 1.4),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const Key('submit-test-provider-profile-button'),
+                      onPressed: () => _openOnboarding(context),
+                      icon: const Icon(Icons.storefront_outlined, size: 18),
+                      label: const Text('Submit Test Provider Profile'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (c.verificationStatus != VerificationStatus.verified)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),

@@ -16,7 +16,7 @@ class _ProviderOrdersScreenState extends State<ProviderOrdersScreen> {
   Future<void> _refresh() async {
     setState(() => _loading = true);
     try {
-      await MarketplaceScope.of(context).refreshForCurrentRole();
+      await MarketplaceScope.of(context).loadProviderWorkspaceData();
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
