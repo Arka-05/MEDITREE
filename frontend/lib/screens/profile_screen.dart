@@ -5,11 +5,14 @@ import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/auth_preferences.dart';
+import '../models/marketplace_models.dart';
 import '../state/marketplace_controller.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/gradient_button.dart';
 import 'edit_profile_screen.dart';
 import 'login_screen.dart';
+import 'provider/provider_onboarding_screen.dart';
+import 'provider/provider_portal_shell.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.signOut});
@@ -346,6 +349,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              const _SectionTitle(title: 'Marketplace'),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: AppShadows.card),
+                child: ListTile(
+                  leading: const _TintIcon(icon: Icons.storefront_rounded, color: AppColors.emerald),
+                  title: const Text('Become a provider', style: TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    MarketplaceScope.maybeOf(context)?.hasProviderApplication == true
+                        ? 'Status: ${MarketplaceScope.maybeOf(context)?.verificationStatus.label ?? 'Pending'}'
+                        : 'List your services on MediTree',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 9, fontWeight: FontWeight.w500),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.subtle),
+                  onTap: () {
+                    final c = MarketplaceScope.maybeOf(context);
+                    if (c == null) return;
+                    if (c.role == UserRole.provider) {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProviderPortalShell()));
+                    } else {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Scaffold(body: SafeArea(child: ProviderOnboardingScreen()))));
+                    }
+                  },
                 ),
               ),
               const SizedBox(height: 24),

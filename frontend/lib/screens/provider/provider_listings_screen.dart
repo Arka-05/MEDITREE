@@ -2,43 +2,70 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
+import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 
-class ProviderListingsScreen extends StatelessWidget {
+class ProviderListingsScreen extends StatefulWidget {
   const ProviderListingsScreen({super.key});
+  @override
+  State<ProviderListingsScreen> createState() => _ProviderListingsScreenState();
+}
+
+class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
+  bool _loading = false;
+
+  Future<void> _refresh() async {
+    setState(() => _loading = true);
+    try {
+      await MarketplaceScope.of(context).refreshForCurrentRole();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
     final profile = c.providerProfile;
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Row(children: [
-          const Expanded(child: Text('My Listings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink))),
-          FilledButton.icon(onPressed: profile == null ? null : () => _openEditor(context, profile), icon: const Icon(Icons.add), label: const Text('Add')),
-        ]),
-        const SizedBox(height: 12),
-        if (c.listings.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No listings yet.'))),
-        for (final item in c.listings)
-          Card(
-            child: ListTile(
-              title: Text(item.title),
-              subtitle: Text('${item.description}\n${item.price} • ${item.active ? "Active" : "Inactive"}'),
-              isThreeLine: true,
-              trailing: Wrap(spacing: 4, children: [
-                IconButton(icon: const Icon(Icons.edit_outlined), onPressed: profile == null ? null : () => _openEditor(context, profile, existing: item)),
-                IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => c.deleteListing(item.id)),
-              ]),
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(children: [
+            const Expanded(child: Text('My Listings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink))),
+            FilledButton.icon(onPressed: profile == null ? null : () => _openEditor(context, profile), icon: const Icon(Icons.add), label: const Text('Add')),
+          ]),
+          const SizedBox(height: 12),
+          if (_loading) const LinearProgressIndicator(),
+          if (c.listings.isEmpty && !_loading)
+            const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No listings yet.'))),
+          for (final item in c.listings)
+            Card(
+              child: ListTile(
+                title: Text(item.title),
+                subtitle: Text('${item.description}\n${item.price} • ${item.active ? "Active" : "Inactive"}'),
+                isThreeLine: true,
+                trailing: IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: profile == null ? null : () => _openEditor(context, profile, existing: item),
+                ),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
   Future<void> _openEditor(BuildContext context, ProviderProfile profile, {ServiceListing? existing}) async {
-    await showDialog<void>(context: context, builder: (_) => _ListingEditorDialog(profile: profile, existing: existing));
+    final saved = await showDialog<bool>(context: context, builder: (_) => _ListingEditorDialog(profile: profile, existing: existing));
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(existing == null ? 'Listing created.' : 'Listing updated.')));
+    }
   }
 }
 
@@ -55,6 +82,7 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
   late final TextEditingController _desc = TextEditingController(text: widget.existing?.description ?? '');
   late final TextEditingController _price = TextEditingController(text: widget.existing?.price ?? '');
   bool _active = true;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -84,21 +112,36 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () async {
-          final listing = ServiceListing(
-            id: widget.existing?.id ?? 'listing_${DateTime.now().millisecondsSinceEpoch}',
-            providerId: widget.profile.id,
-            providerType: widget.profile.providerType,
-            title: _title.text.trim(),
-            description: _desc.text.trim(),
-            price: _price.text.trim(),
-            active: _active,
-          );
-          await c.saveListing(listing);
-          if (!context.mounted) return;
-          Navigator.pop(context);
-        }, child: const Text('Save')),
+        TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: _saving ? null : () async {
+          setState(() => _saving = true);
+          try {
+            if (widget.existing == null) {
+              await c.createListing(
+                providerType: widget.profile.providerType,
+                title: _title.text.trim(),
+                description: _desc.text.trim(),
+                price: _price.text.trim(),
+                active: _active,
+              );
+            } else {
+              await c.patchListing(widget.existing!.id, {
+                'title': _title.text.trim(),
+                'description': _desc.text.trim(),
+                'price': _price.text.trim(),
+                'active': _active,
+              });
+            }
+            if (!context.mounted) return;
+            Navigator.pop(context, true);
+          } catch (e) {
+            if (!context.mounted) return;
+            final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+          } finally {
+            if (mounted) setState(() => _saving = false);
+          }
+        }, child: Text(_saving ? 'Saving...' : 'Save')),
       ],
     );
   }

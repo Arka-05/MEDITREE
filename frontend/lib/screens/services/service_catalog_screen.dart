@@ -5,6 +5,9 @@ import '../../core/app_models.dart';
 import '../../core/app_state.dart';
 import '../../core/app_data.dart';
 import '../../core/app_theme.dart';
+import '../../models/marketplace_models.dart';
+import '../../services/api_service.dart';
+import '../../state/marketplace_controller.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/gradient_icon.dart';
 import '../../widgets/nearby_care_map.dart';
@@ -25,6 +28,113 @@ class ServiceCatalogScreen extends StatefulWidget {
 class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
   int _selectedFilter = 0;
   final _searchController = TextEditingController();
+  bool _marketplaceLoading = false;
+  String? _marketplaceError;
+  List<ServiceListing> _marketplaceListings = const [];
+
+  String? get _marketplaceType {
+    switch (widget.config.type) {
+      case ServiceType.doctors:
+        return 'doctor';
+      case ServiceType.hospitals:
+        return 'hospital';
+      case ServiceType.pharmacy:
+        return 'pharmacy';
+      case ServiceType.nurses:
+        return 'nurse';
+      case ServiceType.tests:
+        return 'diagnostic_centre';
+      case ServiceType.ambulance:
+        return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadMarketplace());
+  }
+
+  Future<void> _loadMarketplace() async {
+    final type = _marketplaceType;
+    if (type == null) return;
+    setState(() { _marketplaceLoading = true; _marketplaceError = null; });
+    try {
+      final controller = MarketplaceScope.of(context);
+      await controller.loadMarketplaceListings(type: type);
+      if (!mounted) return;
+      setState(() => _marketplaceListings = controller.marketplaceListings);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      setState(() => _marketplaceError = msg);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _marketplaceLoading = false);
+    }
+  }
+
+  String _marketplaceOrderType(ServiceType type) {
+    switch (type) {
+      case ServiceType.doctors:
+      case ServiceType.hospitals:
+      case ServiceType.nurses:
+        return 'appointment';
+      case ServiceType.tests:
+        return 'diagnostic';
+      case ServiceType.pharmacy:
+        return 'medicine';
+      case ServiceType.ambulance:
+        return 'ambulance';
+    }
+  }
+
+  Future<void> _orderMarketplaceListing(ServiceListing listing) async {
+    final app = AppScope.of(context);
+    final nameController = TextEditingController(text: app.user.name);
+    final phoneController = TextEditingController(text: app.user.phone);
+    final notesController = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Place order'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(listing.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Patient name')),
+            const SizedBox(height: 8),
+            TextField(controller: phoneController, decoration: const InputDecoration(labelText: 'Patient phone')),
+            const SizedBox(height: 8),
+            TextField(controller: notesController, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await MarketplaceScope.of(context).placeMarketplaceOrder(
+        type: _marketplaceOrderType(widget.config.type),
+        providerId: listing.providerId,
+        serviceId: listing.id,
+        serviceTitle: listing.title,
+        patientName: nameController.text.trim(),
+        patientPhone: phoneController.text.trim(),
+        amount: listing.price,
+        notes: notesController.text.trim(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed.')));
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
 
   @override
   void dispose() {
@@ -1108,6 +1218,34 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (_marketplaceType != null) ...[
+                    Row(children: [
+                      Expanded(child: Text('Live marketplace listings', style: TextStyle(color: AppColors.ink, fontSize: 14, fontWeight: FontWeight.w800))),
+                      IconButton(onPressed: _marketplaceLoading ? null : _loadMarketplace, icon: const Icon(Icons.refresh_rounded)),
+                    ]),
+                    if (_marketplaceLoading) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
+                    if (_marketplaceError != null)
+                      Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_marketplaceError!, style: const TextStyle(color: Colors.red))),
+                    if (!_marketplaceLoading && _marketplaceError == null && _marketplaceListings.isEmpty)
+                      const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No live listings available yet.'))),
+                    for (final listing in _marketplaceListings)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          title: Text(listing.title),
+                          subtitle: Text(
+                            '${listing.description}\n${listing.price}',
+                          ),
+                          isThreeLine: true,
+                          trailing: FilledButton(onPressed: () => _orderMarketplaceListing(listing), child: const Text('Order')),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    const Divider(),
+                    const SizedBox(height: 10),
+                    const Text('Sample local catalog (demo)', style: TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                  ],
                   if (entries.isEmpty)
                     _EmptyFilter(color: config.primary, label: selectedLabel)
                   else

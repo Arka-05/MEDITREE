@@ -2,49 +2,71 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../core/auth_preferences.dart';
 import '../models/marketplace_models.dart';
+import '../services/api_service.dart';
 import '../services/marketplace_repository.dart';
 
 class MarketplaceController extends ChangeNotifier {
   MarketplaceController({MarketplaceRepository? repository})
-      : _repository = repository ?? ApiMarketplaceRepository(LocalMarketplaceStore());
+      : _repository = repository ?? const MarketplaceRepository();
 
   final MarketplaceRepository _repository;
 
-  UserRole _role = UserRole.patient;
-  ProviderType? _providerType;
-  VerificationStatus _verificationStatus = VerificationStatus.pending;
+  MeProfile? _me;
   ProviderProfile? _providerProfile;
   bool _isLoading = false;
   bool _isResolvingRole = false;
+  String? _errorMessage;
   String? _activeUid;
   int _sessionToken = 0;
 
   List<ProviderProfile> _providers = const [];
   List<ServiceListing> _listings = const [];
   List<OrderItem> _orders = const [];
+  List<OrderItem> _myOrders = const [];
+  List<ServiceListing> _marketplaceListings = const [];
   List<AdminAuditLog> _auditLogs = const [];
+  List<AdminUserRecord> _adminUsers = const [];
+  AdminOperationsSummary? _operations;
 
-  UserRole get role => _role;
-  ProviderType? get providerType => _providerType;
-  VerificationStatus get verificationStatus => _verificationStatus;
+  MeProfile? get me => _me;
+  UserRole get role => _me?.role ?? UserRole.patient;
+  ProviderType? get providerType => _providerProfile?.providerType ?? _me?.providerType;
+  VerificationStatus get verificationStatus =>
+      _providerProfile?.status ?? _me?.providerStatus ?? VerificationStatus.pending;
   ProviderProfile? get providerProfile => _providerProfile;
   bool get isLoading => _isLoading;
   bool get isResolvingRole => _isResolvingRole;
+  String? get errorMessage => _errorMessage;
   List<ProviderProfile> get providers => List.unmodifiable(_providers);
   List<ServiceListing> get listings => List.unmodifiable(_listings);
   List<OrderItem> get orders => List.unmodifiable(_orders);
+  List<OrderItem> get myOrders => List.unmodifiable(_myOrders);
+  List<ServiceListing> get marketplaceListings => List.unmodifiable(_marketplaceListings);
   List<AdminAuditLog> get auditLogs => List.unmodifiable(_auditLogs);
+  List<AdminUserRecord> get adminUsers => List.unmodifiable(_adminUsers);
+  AdminOperationsSummary? get operations => _operations;
 
-  bool get isProviderVerified => _role == UserRole.provider && _verificationStatus == VerificationStatus.verified;
+  bool get isProviderVerified => role == UserRole.provider && verificationStatus == VerificationStatus.verified;
+  bool get hasProviderApplication => _providerProfile != null || _me?.providerProfile != null;
 
   void _setLoading(bool value) {
     _isLoading = value;
     notifyListeners();
   }
 
+  void clearError() {
+    if (_errorMessage == null) return;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   bool _isStale(int token, String? uid) => token != _sessionToken || uid != _activeUid;
+
+  String _message(Object error) {
+    if (error is ApiException) return error.message;
+    return error.toString().replaceFirst('Exception: ', '');
+  }
 
   Future<void> resolveRoleForCurrentUser({
     UserRole? selectedRole,
@@ -58,54 +80,35 @@ class MarketplaceController extends ChangeNotifier {
     final token = ++_sessionToken;
     _activeUid = uid;
     _isResolvingRole = true;
+    _errorMessage = null;
     notifyListeners();
     try {
       if (uid == null) {
-        _role = UserRole.patient;
-        _providerType = null;
+        _me = null;
         _providerProfile = null;
-        _verificationStatus = VerificationStatus.pending;
         return;
       }
-
-      UserRole resolvedRole = selectedRole ?? UserRole.fromValue(await AuthPreferences.savedRole());
-      ProviderType? resolvedProviderType = selectedProviderType ??
-          (resolvedRole == UserRole.provider
-              ? ProviderType.fromValue(await AuthPreferences.savedProviderType())
-              : null);
-
-      // Dev/demo selector is used only until backend-verified custom claims are
-      // configured; claims override local selection in production.
-      try {
-        final claims = claimsOverride ?? (await current?.getIdTokenResult())?.claims ?? const <String, dynamic>{};
-        final claimRole = claims['role']?.toString();
-        final claimProviderType = (claims['provider_type'] ?? claims['providerType'])?.toString();
-        if (claimRole != null && claimRole.isNotEmpty) {
-          resolvedRole = UserRole.fromValue(claimRole);
-        }
-        if (resolvedRole == UserRole.provider && claimProviderType != null && claimProviderType.isNotEmpty) {
-          resolvedProviderType = ProviderType.fromValue(claimProviderType);
-        }
-      } catch (_) {
-        // Keep local/dev-selected role when claims are unavailable.
-      }
-
+      final me = await _repository.fetchMe();
       if (_isStale(token, uid)) return;
-      _role = resolvedRole;
-      _providerType = resolvedRole == UserRole.provider ? (resolvedProviderType ?? ProviderType.doctor) : null;
-      await AuthPreferences.saveRole(role: _role.value, providerType: _providerType?.apiValue);
-
-      if (_role == UserRole.provider) {
-        final profile = await _repository.fetchProviderProfile(uid);
-        if (_isStale(token, uid)) return;
-        _providerProfile = profile;
-        _verificationStatus = profile?.status ?? VerificationStatus.pending;
-        if (profile?.providerType != null) _providerType = profile!.providerType;
-        await AuthPreferences.saveProviderVerificationStatus(_verificationStatus.name);
-      } else {
-        _providerProfile = null;
-        _verificationStatus = VerificationStatus.pending;
+      _me = me;
+      _providerProfile = me.providerProfile;
+      // If server says provider but profile not embedded, try fetching it.
+      if (me.role == UserRole.provider && _providerProfile == null) {
+        try {
+          final profile = await _repository.fetchMyProviderProfile();
+          if (_isStale(token, uid)) return;
+          _providerProfile = profile;
+        } on ApiException catch (e) {
+          if (e.statusCode != 404) rethrow;
+        }
       }
+    } catch (e) {
+      if (!_isStale(token, uid)) {
+        _errorMessage = _message(e);
+        // Keep last known role if any; otherwise fall back to patient to avoid lockout.
+        _me ??= MeProfile(uid: uid ?? '', email: current?.email ?? '', name: current?.displayName ?? '', phone: '', role: UserRole.patient);
+      }
+      rethrow;
     } finally {
       if (!_isStale(token, uid)) {
         _isResolvingRole = false;
@@ -114,46 +117,50 @@ class MarketplaceController extends ChangeNotifier {
     }
   }
 
-  String? _currentUid() {
-    try {
-      return FirebaseAuth.instance.currentUser?.uid;
-    } catch (_) {
-      return _activeUid;
-    }
+  Future<void> refreshStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    await user.getIdToken(true);
+    await resolveRoleForCurrentUser(user: user);
+    await refreshForCurrentRole();
   }
 
   Future<void> refreshForCurrentRole() async {
-    final uid = _currentUid();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? _activeUid;
     if (uid == null) return;
     final token = _sessionToken;
     _setLoading(true);
+    _errorMessage = null;
     try {
-      if (_role == UserRole.admin) {
-        final providers = await _repository.listProviders();
-        final orders = await _repository.listOrders();
-        final logs = await _repository.listAuditLogs();
-        final listings = await _repository.listListings();
-        if (_isStale(token, uid)) return;
-        _providers = providers;
-        _orders = orders;
-        _auditLogs = logs;
-        _listings = listings;
-      } else if (_role == UserRole.provider) {
-        final profile = _providerProfile ?? await _repository.fetchProviderProfile(uid);
+      if (role == UserRole.admin) {
+        await Future.wait([
+          loadAdminProviders(),
+          loadAdminUsers(),
+          loadAdminOperations(),
+          loadAdminAuditLogs(),
+        ]);
+      } else if (role == UserRole.provider) {
+        final profile = await _repository.fetchMyProviderProfile();
         if (_isStale(token, uid)) return;
         _providerProfile = profile;
-        _verificationStatus = profile?.status ?? _verificationStatus;
         if (profile != null) {
-          final listings = await _repository.listListings(providerId: profile.id);
-          final orders = await _repository.listOrders(providerId: profile.id);
+          final results = await Future.wait<dynamic>([
+            _repository.getMyListings(),
+            _repository.getProviderOrders(),
+          ]);
           if (_isStale(token, uid)) return;
-          _listings = listings;
-          _orders = orders;
+          _listings = (results[0] as List).cast<ServiceListing>();
+          _orders = (results[1] as List).cast<OrderItem>();
         } else {
           _listings = const [];
           _orders = const [];
         }
+      } else {
+        await loadMyOrders();
       }
+    } catch (e) {
+      if (!_isStale(token, uid)) _errorMessage = _message(e);
+      rethrow;
     } finally {
       if (!_isStale(token, uid)) {
         _isLoading = false;
@@ -162,100 +169,223 @@ class MarketplaceController extends ChangeNotifier {
     }
   }
 
+  // Provider
+  Future<void> loadMyProviderProfile() async {
+    _providerProfile = await _repository.fetchMyProviderProfile();
+    notifyListeners();
+  }
+
   Future<ProviderProfile> submitProviderProfile({
     required ProviderType providerType,
     required String displayName,
+    required String ownerName,
     required String phone,
     required String address,
+    required String licenseNumber,
   }) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw Exception('Not signed in');
-    final existing = _providerProfile;
-    final profile = ProviderProfile(
-      id: existing?.id ?? 'prov_${user.uid}',
-      ownerUid: user.uid,
-      ownerEmail: user.email ?? '',
-      ownerName: user.displayName ?? displayName,
-      providerType: providerType,
-      displayName: displayName,
-      phone: phone,
-      address: address,
-      status: VerificationStatus.pending,
-      submittedAt: existing?.submittedAt ?? DateTime.now(),
-      verifiedAt: null,
-      rejectionReason: null,
-    );
-    final saved = await _repository.saveProviderProfile(profile);
+    final saved = await _repository.upsertMyProviderProfile({
+      'providerType': providerType.apiValue,
+      'displayName': displayName,
+      'ownerName': ownerName,
+      'phone': phone,
+      'address': address,
+      'licenseNumber': licenseNumber,
+    });
     _providerProfile = saved;
-    _providerType = saved.providerType;
-    _verificationStatus = saved.status;
-    await AuthPreferences.saveProviderVerificationStatus(saved.status.name);
-    await AuthPreferences.saveRole(role: UserRole.provider.value, providerType: saved.providerType.apiValue);
+    _me = _me == null
+        ? null
+        : MeProfile(
+            uid: _me!.uid,
+            email: _me!.email,
+            name: _me!.name,
+            phone: _me!.phone,
+            role: UserRole.provider,
+            providerType: saved.providerType,
+            providerStatus: saved.status,
+            providerProfile: saved,
+            createdAt: _me!.createdAt,
+          );
     notifyListeners();
     return saved;
   }
 
-  Future<void> approveProvider(String providerId, {String? actorUid}) async {
-    await _repository.updateProviderStatus(providerId: providerId, status: VerificationStatus.verified, actorUid: actorUid);
-    String? actor;
-    try { actor = actorUid ?? FirebaseAuth.instance.currentUser?.uid; } catch (_) { actor = actorUid; }
-    await _repository.addAuditLog(AdminAuditLog(
-      id: 'audit_${DateTime.now().millisecondsSinceEpoch}',
-      actorUid: actor ?? 'admin',
-      action: 'provider_approved',
-      targetType: 'provider',
-      targetId: providerId,
-      timestamp: DateTime.now(),
-      details: 'Provider approved',
-    ));
-    await refreshForCurrentRole();
+  Future<void> loadMyListings() async {
+    _listings = await _repository.getMyListings();
+    notifyListeners();
   }
 
-  Future<void> rejectProvider(String providerId, {required String reason, String? actorUid}) async {
-    await _repository.updateProviderStatus(providerId: providerId, status: VerificationStatus.rejected, reason: reason, actorUid: actorUid);
-    String? actor;
-    try { actor = actorUid ?? FirebaseAuth.instance.currentUser?.uid; } catch (_) { actor = actorUid; }
-    await _repository.addAuditLog(AdminAuditLog(
-      id: 'audit_${DateTime.now().millisecondsSinceEpoch}',
-      actorUid: actor ?? 'admin',
-      action: 'provider_rejected',
-      targetType: 'provider',
-      targetId: providerId,
-      timestamp: DateTime.now(),
-      details: reason,
-    ));
-    await refreshForCurrentRole();
+  Future<ServiceListing> createListing({
+    required ProviderType providerType,
+    required String title,
+    required String description,
+    required String price,
+    required bool active,
+    Map<String, dynamic> metadata = const {},
+  }) async {
+    final created = await _repository.createMyListing({
+      'providerType': providerType.apiValue,
+      'title': title,
+      'description': description,
+      'price': price,
+      'active': active,
+      'metadata': metadata,
+    });
+    _listings = [created, ..._listings.where((l) => l.id != created.id)];
+    notifyListeners();
+    return created;
   }
 
+  Future<ServiceListing> patchListing(String listingId, Map<String, dynamic> patch) async {
+    final updated = await _repository.patchMyListing(listingId, patch);
+    _listings = _listings.map((l) => l.id == listingId ? updated : l).toList();
+    notifyListeners();
+    return updated;
+  }
+
+  Future<void> loadProviderOrders() async {
+    _orders = await _repository.getProviderOrders();
+    notifyListeners();
+  }
+
+  Future<OrderItem> updateOrderStatus(String orderId, String status, {String? notes}) async {
+    final updated = await _repository.patchProviderOrderStatus(orderId, status: status, notes: notes);
+    _orders = _orders.map((o) => o.id == orderId ? updated : o).toList();
+    _myOrders = _myOrders.map((o) => o.id == orderId ? updated : o).toList();
+    notifyListeners();
+    return updated;
+  }
+
+  // Patient marketplace
+  Future<void> loadMarketplaceListings({String? type}) async {
+    _marketplaceListings = await _repository.getMarketplaceListings(type: type);
+    notifyListeners();
+  }
+
+  Future<OrderItem> placeMarketplaceOrder({
+    required String type,
+    required String providerId,
+    required String serviceId,
+    required String serviceTitle,
+    required String patientName,
+    required String patientPhone,
+    required String amount,
+    String notes = '',
+  }) async {
+    final created = await _repository.createOrder({
+      'type': type,
+      'providerId': providerId,
+      'serviceId': serviceId,
+      'serviceTitle': serviceTitle,
+      'patientName': patientName,
+      'patientPhone': patientPhone,
+      'amount': amount,
+      'notes': notes,
+    });
+    _myOrders = [created, ..._myOrders.where((o) => o.id != created.id)];
+    notifyListeners();
+    return created;
+  }
+
+  Future<void> loadMyOrders() async {
+    _myOrders = await _repository.getMyOrders();
+    notifyListeners();
+  }
+
+  Future<OrderItem> cancelMyOrder(String orderId) async {
+    final updated = await _repository.cancelMyOrder(orderId);
+    _myOrders = _myOrders.map((o) => o.id == orderId ? updated : o).toList();
+    notifyListeners();
+    return updated;
+  }
+
+  // Admin
+  Future<void> loadAdminProviders({String? status}) async {
+    final items = await _repository.getAdminProviders(status: status);
+    if (status == null) {
+      _providers = items;
+    } else {
+      // Merge by id; keep others.
+      final byId = {for (final p in _providers) p.id: p};
+      for (final p in items) {
+        byId[p.id] = p;
+      }
+      _providers = byId.values.toList();
+    }
+    notifyListeners();
+  }
+
+  Future<void> loadAdminUsers() async {
+    _adminUsers = await _repository.getAdminUsers();
+    notifyListeners();
+  }
+
+  Future<void> loadAdminOperations() async {
+    _operations = await _repository.getAdminOperations();
+    notifyListeners();
+  }
+
+  Future<void> loadAdminAuditLogs() async {
+    _auditLogs = await _repository.getAdminAuditLogs();
+    notifyListeners();
+  }
+
+  Future<void> approveProvider(String providerId) async {
+    final updated = await _repository.verifyProvider(providerId);
+    _providers = _providers.map((p) => p.id == providerId ? updated : p).toList();
+    notifyListeners();
+  }
+
+  Future<void> rejectProvider(String providerId, {required String reason}) async {
+    final updated = await _repository.rejectProvider(providerId, rejectionReason: reason);
+    _providers = _providers.map((p) => p.id == providerId ? updated : p).toList();
+    notifyListeners();
+  }
+
+  // Legacy compatibility for old screens calling these names.
   Future<void> saveListing(ServiceListing listing) async {
-    await _repository.saveListing(listing);
-    await refreshForCurrentRole();
+    final isNew = !_listings.any((l) => l.id == listing.id);
+    if (isNew) {
+      await createListing(
+        providerType: listing.providerType,
+        title: listing.title,
+        description: listing.description,
+        price: listing.price,
+        active: listing.active,
+        metadata: listing.metadata,
+      );
+    } else {
+      await patchListing(listing.id, {
+        'title': listing.title,
+        'description': listing.description,
+        'price': listing.price,
+        'active': listing.active,
+        'metadata': listing.metadata,
+      });
+    }
   }
 
   Future<void> deleteListing(String listingId) async {
-    await _repository.deleteListing(listingId);
-    await refreshForCurrentRole();
-  }
-
-  Future<void> updateOrderStatus(String orderId, String status) async {
-    await _repository.updateOrderStatus(orderId, status);
-    await refreshForCurrentRole();
+    // Backend spec has no delete endpoint; keep safe local removal only if present.
+    _listings = _listings.where((l) => l.id != listingId).toList();
+    notifyListeners();
   }
 
   Future<void> clearSession() async {
     _sessionToken++;
     _activeUid = null;
-    _role = UserRole.patient;
-    _providerType = null;
+    _me = null;
     _providerProfile = null;
-    _verificationStatus = VerificationStatus.pending;
     _providers = const [];
     _listings = const [];
     _orders = const [];
+    _myOrders = const [];
+    _marketplaceListings = const [];
     _auditLogs = const [];
+    _adminUsers = const [];
+    _operations = null;
     _isLoading = false;
     _isResolvingRole = false;
-    await AuthPreferences.clearSession();
+    _errorMessage = null;
     notifyListeners();
   }
 }

@@ -305,9 +305,65 @@ class ApiService {
   static Future<Map<String, dynamic>> getMap(String path) => _getMap(path);
   static Future<List<Map<String, dynamic>>> getList(String path) => _getList(path);
   static Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body) => _post(path, body);
+  static Future<Map<String, dynamic>> patchJson(String path, [Map<String, dynamic>? body]) => _patch(path, body);
   static Future<Map<String, dynamic>> deleteJson(String path) async {
     final data = await _send('DELETE', path);
     if (data is Map<String, dynamic>) return data;
     return <String, dynamic>{'ok': true};
   }
+
+  // Marketplace / role
+  static Future<Map<String, dynamic>> getMe() => _getMap('/api/me');
+
+  static Future<Map<String, dynamic>?> getMyProviderProfile() async {
+    try {
+      return await _getMap('/api/providers/me');
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, dynamic>> upsertMyProviderProfile(Map<String, dynamic> body) =>
+      _post('/api/providers/me', body);
+
+  static Future<List<Map<String, dynamic>>> getMyListings() => _getList('/api/providers/listings');
+  static Future<Map<String, dynamic>> createMyListing(Map<String, dynamic> body) =>
+      _post('/api/providers/listings', body);
+  static Future<Map<String, dynamic>> patchMyListing(String listingId, Map<String, dynamic> body) =>
+      _patch('/api/providers/listings/$listingId', body);
+
+  static Future<List<Map<String, dynamic>>> getProviderOrders() => _getList('/api/providers/orders');
+  static Future<Map<String, dynamic>> patchProviderOrderStatus(
+    String orderId, {
+    required String status,
+    String? notes,
+  }) =>
+      _patch('/api/providers/orders/$orderId/status', {
+        'status': status,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      });
+
+  static Future<List<Map<String, dynamic>>> getMarketplaceListings({String? type}) {
+    final query = (type != null && type.isNotEmpty) ? '?type=${Uri.encodeQueryComponent(type)}' : '';
+    return _getList('/api/marketplace/listings$query');
+  }
+
+  static Future<Map<String, dynamic>> createMarketplaceOrder(Map<String, dynamic> body) =>
+      _post('/api/orders', body);
+  static Future<List<Map<String, dynamic>>> getMyOrders() => _getList('/api/orders/me');
+  static Future<Map<String, dynamic>> cancelMyOrder(String orderId) => _patch('/api/orders/$orderId/cancel');
+
+  static Future<List<Map<String, dynamic>>> getAdminProviders({String? status}) {
+    final query = (status != null && status.isNotEmpty) ? '?status=${Uri.encodeQueryComponent(status)}' : '';
+    return _getList('/api/admin/providers$query');
+  }
+
+  static Future<Map<String, dynamic>> verifyProvider(String providerId) =>
+      _post('/api/admin/providers/$providerId/verify', const {});
+  static Future<Map<String, dynamic>> rejectProvider(String providerId, {required String rejectionReason}) =>
+      _post('/api/admin/providers/$providerId/reject', {'rejectionReason': rejectionReason});
+  static Future<List<Map<String, dynamic>>> getAdminUsers() => _getList('/api/admin/users');
+  static Future<Map<String, dynamic>> getAdminOperations() => _getMap('/api/admin/operations');
+  static Future<List<Map<String, dynamic>>> getAdminAuditLogs() => _getList('/api/admin/audit-logs');
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
+import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import 'provider_dashboard_screen.dart';
 import 'provider_listings_screen.dart';
@@ -22,9 +22,15 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      MarketplaceScope.of(context).refreshForCurrentRole();
+      try {
+        await MarketplaceScope.of(context).refreshForCurrentRole();
+      } catch (e) {
+        if (!mounted) return;
+        final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
     });
   }
 
@@ -32,11 +38,14 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
   Widget build(BuildContext context) {
     final controller = MarketplaceScope.of(context);
     final profile = controller.providerProfile;
-    final needsOnboarding = profile == null || controller.verificationStatus != VerificationStatus.verified;
+    final needsOnboarding = profile == null;
+    final pendingOrRejected = profile != null && controller.verificationStatus != VerificationStatus.verified;
     final pages = <Widget>[
       const ProviderDashboardScreen(),
-      needsOnboarding ? const ProviderOnboardingScreen() : const ProviderListingsScreen(),
-      const ProviderOrdersScreen(),
+      needsOnboarding
+          ? const ProviderOnboardingScreen()
+          : (pendingOrRejected ? const ProviderStatusScreen() : const ProviderListingsScreen()),
+      needsOnboarding || pendingOrRejected ? const ProviderStatusScreen() : const ProviderOrdersScreen(),
       const ProviderProfileScreen(),
     ];
     final items = const [
@@ -81,6 +90,72 @@ class _ProviderPortalShellState extends State<ProviderPortalShell> {
           ),
         );
       },
+    );
+  }
+}
+
+class ProviderStatusScreen extends StatefulWidget {
+  const ProviderStatusScreen({super.key});
+  @override
+  State<ProviderStatusScreen> createState() => _ProviderStatusScreenState();
+}
+
+class _ProviderStatusScreenState extends State<ProviderStatusScreen> {
+  bool _refreshing = false;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    final c = MarketplaceScope.of(context);
+    try {
+      await c.refreshStatus();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Status refreshed.')));
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MarketplaceScope.of(context);
+    final p = c.providerProfile;
+    final status = c.verificationStatus;
+    final pending = status == VerificationStatus.pending;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(pending ? 'Verification pending' : 'Verification ${status.label.toLowerCase()}',
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              pending
+                  ? 'Your provider account is pending admin verification. You can refresh status after approval.'
+                  : 'Your provider application was rejected.${(p?.rejectionReason ?? '').isNotEmpty ? '\n\nReason: ${p!.rejectionReason}' : ''}\n\nUpdate your profile and resubmit.',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _refreshing ? null : _refresh,
+          icon: _refreshing ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh_rounded),
+          label: Text(_refreshing ? 'Refreshing...' : 'Refresh Status'),
+        ),
+        if (!pending) ...[
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Scaffold(body: SafeArea(child: ProviderOnboardingScreen())))),
+            child: const Text('Edit / Resubmit Profile'),
+          ),
+        ],
+      ],
     );
   }
 }

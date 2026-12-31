@@ -15,7 +15,7 @@ import '../widgets/service_icon_badge.dart';
 import 'emergency_bot_screen.dart';
 import 'notifications_screen.dart';
 import 'nearby_hospitals_screen.dart';
-import 'pharmacy_order_screen.dart';
+import 'marketplace_orders_screen.dart';
 import 'services/ambulance_screen.dart';
 import 'services/service_catalog_screen.dart';
 
@@ -106,7 +106,7 @@ class HomeScreen extends StatelessWidget {
                     _MyOrdersCard(
                       onTap: () {
                         Navigator.of(context)
-                            .push(premiumRoute(const PharmacyOrdersScreen()));
+                            .push(premiumRoute(const MarketplaceOrdersScreen()));
                       },
                     ),
                     const SizedBox(height: 24),
@@ -303,7 +303,7 @@ class _MyOrdersCard extends StatelessWidget {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'View and track your medicine orders',
+                        'View and track your marketplace orders',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

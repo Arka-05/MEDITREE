@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/auth_preferences.dart';
-import '../models/marketplace_models.dart';
-import '../state/marketplace_controller.dart';
 import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
@@ -44,8 +42,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isSubmitting = false;
   String? _identifierError;
   String? _passwordError;
-  UserRole _selectedRole = UserRole.patient;
-  ProviderType _selectedProviderType = ProviderType.doctor;
 
   @override
   void initState() {
@@ -57,16 +53,10 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final savedEmail = await AuthPreferences.savedEmail();
       final remember = await AuthPreferences.rememberMe();
-      final savedRole = UserRole.fromValue(await AuthPreferences.savedRole());
-      final savedProviderType = ProviderType.fromValue(
-        await AuthPreferences.savedProviderType(),
-      );
       if (!mounted) return;
       setState(() {
         if (savedEmail != null) _identifierController.text = savedEmail;
         _rememberMe = remember;
-        _selectedRole = savedRole;
-        _selectedProviderType = savedProviderType;
       });
     } catch (_) {}
   }
@@ -133,22 +123,6 @@ class _LoginScreenState extends State<LoginScreen> {
         rememberMe: _rememberMe,
         email: _rememberMe ? identifier : null,
       );
-      await AuthPreferences.saveRole(
-        role: _selectedRole.value,
-        providerType: _selectedRole == UserRole.provider
-            ? _selectedProviderType.apiValue
-            : null,
-      );
-      if (!mounted) return;
-      final marketplace = MarketplaceScope.maybeOf(context);
-      if (marketplace != null) {
-        await marketplace.resolveRoleForCurrentUser(
-          selectedRole: _selectedRole,
-          selectedProviderType: _selectedRole == UserRole.provider
-              ? _selectedProviderType
-              : null,
-        );
-      }
       if (!mounted) return;
       final state = AppScope.of(context);
       try {
@@ -158,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       if (!mounted) return;
       _showMessage('Signed in successfully.');
-      // AppGate in main.dart routes by resolved role once auth state is signed in.
+      // AppGate in main.dart resolves /api/me and routes by server role.
     } on FirebaseAuthException catch (e) {
       _showMessage(_friendlyAuthError(e));
     } catch (_) {
@@ -241,66 +215,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      const Text(
-                        'Sign in as',
-                        style: TextStyle(
-                          color: Color(0xFF17323B),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 9),
-                      _RoleSelector(
-                        selected: _selectedRole,
-                        onChanged: (role) {
-                          setState(() => _selectedRole = role);
-                        },
-                      ),
-                      if (_selectedRole == UserRole.provider) ...[
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<ProviderType>(
-                          key: const Key('login-provider-type'),
-                          initialValue: _selectedProviderType,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Provider type',
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            filled: true,
-                            fillColor: Colors.white,
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFD6E4DF),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF0E9F7C),
-                                width: 1.6,
-                              ),
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          items: [
-                            for (final type in ProviderType.values)
-                              DropdownMenuItem(
-                                value: type,
-                                child: Text(type.label),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            if (value == null) return;
-                            setState(() => _selectedProviderType = value);
-                          },
-                        ),
-                      ],
-                      const SizedBox(height: 16),
                       AuthCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -446,117 +360,6 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _RoleSelector extends StatelessWidget {
-  const _RoleSelector({required this.selected, required this.onChanged});
-
-  final UserRole selected;
-  final ValueChanged<UserRole> onChanged;
-
-  IconData _iconFor(UserRole role) {
-    switch (role) {
-      case UserRole.patient:
-        return Icons.person_add_alt_1_rounded;
-      case UserRole.provider:
-        return Icons.medical_services_outlined;
-      case UserRole.admin:
-        return Icons.verified_user_outlined;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEDF4F1),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          for (final role in UserRole.values)
-            Expanded(
-              child: _RoleSegment(
-                key: Key('login-role-${role.name}'),
-                label: role.label,
-                icon: _iconFor(role),
-                selected: selected == role,
-                onTap: () => onChanged(role),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RoleSegment extends StatelessWidget {
-  const _RoleSegment({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color foreground = selected ? Colors.white : const Color(0xFF5E727B);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        height: 36,
-        decoration: BoxDecoration(
-          gradient: selected
-              ? const LinearGradient(
-                  colors: [Color(0xFF12A07F), Color(0xFF0A7F67)],
-                )
-              : null,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFF0A7F67).withValues(alpha: 0.22),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: foreground),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _RememberMe extends StatelessWidget {
   const _RememberMe({required this.value, required this.onChanged});
 
@@ -605,3 +408,4 @@ class _RememberMe extends StatelessWidget {
     );
   }
 }
+

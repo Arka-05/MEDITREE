@@ -2,53 +2,111 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
+import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 
-class AdminProviderVerificationScreen extends StatelessWidget {
+class AdminProviderVerificationScreen extends StatefulWidget {
   const AdminProviderVerificationScreen({super.key});
+  @override
+  State<AdminProviderVerificationScreen> createState() => _AdminProviderVerificationScreenState();
+}
+
+class _AdminProviderVerificationScreenState extends State<AdminProviderVerificationScreen> {
+  String _status = 'pending';
+  bool _loading = false;
+  List<ProviderProfile> _items = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final repo = MarketplaceScope.of(context);
+      await repo.loadAdminProviders(status: _status);
+      if (!mounted) return;
+      setState(() => _items = repo.providers.where((p) => p.status.name == _status).toList());
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _approve(ProviderProfile p) async {
+    try {
+      await MarketplaceScope.of(context).approveProvider(p.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Provider approved.')));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  Future<void> _reject(ProviderProfile provider) async {
+    final reason = await showDialog<String>(context: context, builder: (_) => const _RejectReasonDialog());
+    if (reason == null || reason.trim().isEmpty) return;
+    try {
+      await MarketplaceScope.of(context).rejectProvider(provider.id, reason: reason.trim());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Provider rejected.')));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = MarketplaceScope.of(context);
-    final pending = c.providers.where((p) => p.status == VerificationStatus.pending).toList();
-    final others = c.providers.where((p) => p.status != VerificationStatus.pending).toList();
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('Provider Verification', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
-        const SizedBox(height: 12),
-        if (pending.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No pending providers.'))),
-        for (final p in pending)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
-                const SizedBox(height: 4),
-                Text('${p.providerType.label} • ${p.ownerEmail}\n${p.phone}\n${p.address}', style: const TextStyle(color: AppColors.mutedNavy, height: 1.35)),
-                const SizedBox(height: 10),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  FilledButton(onPressed: () => c.approveProvider(p.id), child: const Text('Approve')),
-                  OutlinedButton(onPressed: () => _reject(context, p), child: const Text('Reject')),
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Provider Verification', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, children: [
+            for (final s in const ['pending', 'verified', 'rejected'])
+              ChoiceChip(label: Text(s), selected: _status == s, onSelected: (_) { setState(() => _status = s); _load(); }),
+          ]),
+          const SizedBox(height: 12),
+          if (_loading) const LinearProgressIndicator(),
+          if (_items.isEmpty && !_loading) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No providers found.'))),
+          for (final p in _items)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  const SizedBox(height: 4),
+                  Text('${p.providerType.label} • ${p.ownerEmail}\n${p.phone}\n${p.address}', style: const TextStyle(color: AppColors.mutedNavy, height: 1.35)),
+                  if ((p.rejectionReason ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text('Reason: ${p.rejectionReason}', style: const TextStyle(color: Colors.red)),
+                  ],
+                  if (_status == 'pending') ...[
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      FilledButton(onPressed: () => _approve(p), child: const Text('Approve')),
+                      OutlinedButton(onPressed: () => _reject(p), child: const Text('Reject')),
+                    ]),
+                  ],
                 ]),
-              ]),
+              ),
             ),
-          ),
-        if (others.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('All providers', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
-          const SizedBox(height: 8),
-          for (final p in others)
-            Card(child: ListTile(title: Text(p.displayName), subtitle: Text('${p.providerType.label} • ${p.status.label}${p.rejectionReason != null && p.rejectionReason!.isNotEmpty ? ' • ${p.rejectionReason}' : ''}'))),
-        ]
-      ],
+        ],
+      ),
     );
-  }
-
-  Future<void> _reject(BuildContext context, ProviderProfile provider) async {
-    final reason = await showDialog<String>(context: context, builder: (_) => const _RejectReasonDialog());
-    if (reason == null || reason.trim().isEmpty) return;
-    await MarketplaceScope.of(context).rejectProvider(provider.id, reason: reason.trim());
   }
 }
 

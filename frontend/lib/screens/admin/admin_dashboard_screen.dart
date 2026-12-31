@@ -1,30 +1,58 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
-import '../../models/marketplace_models.dart';
+import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 
-class AdminDashboardScreen extends StatelessWidget {
+class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
+  @override
+  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
+}
 
+class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+  bool _loading = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final c = MarketplaceScope.of(context);
+      await Future.wait([c.loadAdminOperations(), c.loadAdminProviders(status: 'pending')]);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
-    final pending = c.providers.where((p) => p.status == VerificationStatus.pending).length;
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('Admin Panel', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink)),
-        const SizedBox(height: 6),
-        const Text('Verify providers and monitor MediTree operations.', style: TextStyle(color: AppColors.muted)),
-        const SizedBox(height: 16),
-        Wrap(spacing: 12, runSpacing: 12, children: [
-          _Card(label: 'Providers', value: '${c.providers.length}'),
-          _Card(label: 'Pending verification', value: '$pending'),
-          _Card(label: 'Orders/requests', value: '${c.orders.length}'),
-          _Card(label: 'Audit logs', value: '${c.auditLogs.length}'),
-        ]),
-      ],
+    final op = c.operations;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Admin Panel', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          const SizedBox(height: 6),
+          const Text('Verify providers and monitor MediTree operations.', style: TextStyle(color: AppColors.muted)),
+          const SizedBox(height: 16),
+          if (_loading) const LinearProgressIndicator(),
+          Wrap(spacing: 12, runSpacing: 12, children: [
+            _Card(label: 'Users', value: '${op?.totalUsers ?? '-'}'),
+            _Card(label: 'Providers', value: '${op?.totalProviders ?? '-'}'),
+            _Card(label: 'Pending verification', value: '${op?.pendingProviders ?? '-'}'),
+            _Card(label: 'Active orders', value: '${op?.activeOrdersCount ?? '-'}'),
+            _Card(label: 'Listings', value: '${op?.totalListings ?? '-'}'),
+          ]),
+        ],
+      ),
     );
   }
 }

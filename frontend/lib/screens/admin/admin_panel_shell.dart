@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import 'admin_audit_log_screen.dart';
 import 'admin_dashboard_screen.dart';
@@ -19,9 +20,15 @@ class _AdminPanelShellState extends State<AdminPanelShell> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      MarketplaceScope.of(context).refreshForCurrentRole();
+      try {
+        await MarketplaceScope.of(context).refreshForCurrentRole();
+      } catch (e) {
+        if (!mounted) return;
+        final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
     });
   }
 

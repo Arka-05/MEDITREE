@@ -92,6 +92,43 @@ enum VerificationStatus {
     return VerificationStatus.pending;
   }
 }
+String _asString(dynamic value) {
+  if (value == null) return '';
+  if (value is String) return value;
+  if (value is num) {
+    if (value is int) return value.toString();
+    final d = value.toDouble();
+    if (d == d.roundToDouble()) return d.toInt().toString();
+    return d.toString();
+  }
+  if (value is bool) return value ? 'true' : 'false';
+  return value.toString();
+}
+
+String? _asNullableString(dynamic value) {
+  if (value == null) return null;
+  final s = _asString(value).trim();
+  return s.isEmpty ? null : s;
+}
+
+DateTime _asDateTime(dynamic value) {
+  if (value is DateTime) return value;
+  if (value is String) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed != null) return parsed;
+  }
+  return DateTime.now();
+}
+
+DateTime? _asNullableDateTime(dynamic value) {
+  if (value == null) return null;
+  if (value is DateTime) return value;
+  if (value is String && value.trim().isNotEmpty) {
+    return DateTime.tryParse(value);
+  }
+  return null;
+}
+
 class ProviderProfile {
   const ProviderProfile({
     required this.id,
@@ -104,6 +141,7 @@ class ProviderProfile {
     required this.address,
     required this.status,
     required this.submittedAt,
+    this.licenseNumber = '',
     this.verifiedAt,
     this.rejectionReason,
   });
@@ -116,6 +154,7 @@ class ProviderProfile {
   final String displayName;
   final String phone;
   final String address;
+  final String licenseNumber;
   final VerificationStatus status;
   final DateTime submittedAt;
   final DateTime? verifiedAt;
@@ -130,6 +169,7 @@ class ProviderProfile {
     String? displayName,
     String? phone,
     String? address,
+    String? licenseNumber,
     VerificationStatus? status,
     DateTime? submittedAt,
     DateTime? verifiedAt,
@@ -146,10 +186,12 @@ class ProviderProfile {
       displayName: displayName ?? this.displayName,
       phone: phone ?? this.phone,
       address: address ?? this.address,
+      licenseNumber: licenseNumber ?? this.licenseNumber,
       status: status ?? this.status,
       submittedAt: submittedAt ?? this.submittedAt,
       verifiedAt: clearVerifiedAt ? null : (verifiedAt ?? this.verifiedAt),
-      rejectionReason: clearRejectionReason ? null : (rejectionReason ?? this.rejectionReason),
+      rejectionReason:
+          clearRejectionReason ? null : (rejectionReason ?? this.rejectionReason),
     );
   }
 
@@ -162,6 +204,7 @@ class ProviderProfile {
         'displayName': displayName,
         'phone': phone,
         'address': address,
+        'licenseNumber': licenseNumber,
         'status': status.name,
         'submittedAt': submittedAt.toIso8601String(),
         'verifiedAt': verifiedAt?.toIso8601String(),
@@ -170,18 +213,19 @@ class ProviderProfile {
 
   factory ProviderProfile.fromJson(Map<String, dynamic> json) {
     return ProviderProfile(
-      id: (json['id'] ?? '').toString(),
-      ownerUid: (json['ownerUid'] ?? '').toString(),
-      ownerEmail: (json['ownerEmail'] ?? '').toString(),
-      ownerName: (json['ownerName'] ?? '').toString(),
+      id: _asString(json['id']),
+      ownerUid: _asString(json['ownerUid']),
+      ownerEmail: _asString(json['ownerEmail']),
+      ownerName: _asString(json['ownerName']),
       providerType: ProviderType.fromValue(json['providerType']?.toString()),
-      displayName: (json['displayName'] ?? '').toString(),
-      phone: (json['phone'] ?? '').toString(),
-      address: (json['address'] ?? '').toString(),
+      displayName: _asString(json['displayName']),
+      phone: _asString(json['phone']),
+      address: _asString(json['address']),
+      licenseNumber: _asString(json['licenseNumber']),
       status: VerificationStatus.fromValue(json['status']?.toString()),
-      submittedAt: DateTime.tryParse((json['submittedAt'] ?? '').toString()) ?? DateTime.now(),
-      verifiedAt: DateTime.tryParse((json['verifiedAt'] ?? '').toString()),
-      rejectionReason: json['rejectionReason']?.toString(),
+      submittedAt: _asDateTime(json['submittedAt']),
+      verifiedAt: _asNullableDateTime(json['verifiedAt']),
+      rejectionReason: _asNullableString(json['rejectionReason']),
     );
   }
 }
@@ -242,12 +286,12 @@ class ServiceListing {
 
   factory ServiceListing.fromJson(Map<String, dynamic> json) {
     return ServiceListing(
-      id: (json['id'] ?? '').toString(),
-      providerId: (json['providerId'] ?? '').toString(),
+      id: _asString(json['id']),
+      providerId: _asString(json['providerId']),
       providerType: ProviderType.fromValue(json['providerType']?.toString()),
-      title: (json['title'] ?? '').toString(),
-      description: (json['description'] ?? '').toString(),
-      price: (json['price'] ?? '').toString(),
+      title: _asString(json['title']),
+      description: _asString(json['description']),
+      price: _asString(json['price']),
       active: json['active'] != false,
       metadata: json['metadata'] is Map
           ? Map<String, dynamic>.from(json['metadata'] as Map)
@@ -311,16 +355,16 @@ class OrderItem {
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
     return OrderItem(
-      id: (json['id'] ?? '').toString(),
-      type: (json['type'] ?? '').toString(),
-      patientName: (json['patientName'] ?? '').toString(),
-      patientPhone: (json['patientPhone'] ?? '').toString(),
-      providerId: (json['providerId'] ?? '').toString(),
-      status: (json['status'] ?? '').toString(),
-      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now(),
-      serviceTitle: (json['serviceTitle'] ?? '').toString(),
-      amount: (json['amount'] ?? '').toString(),
-      notes: (json['notes'] ?? '').toString(),
+      id: _asString(json['id']),
+      type: _asString(json['type']),
+      patientName: _asString(json['patientName']),
+      patientPhone: _asString(json['patientPhone']),
+      providerId: _asString(json['providerId']),
+      status: _asString(json['status']),
+      createdAt: _asDateTime(json['createdAt']),
+      serviceTitle: _asString(json['serviceTitle']),
+      amount: _asString(json['amount']),
+      notes: _asString(json['notes']),
     );
   }
 }
@@ -355,14 +399,158 @@ class AdminAuditLog {
       };
 
   factory AdminAuditLog.fromJson(Map<String, dynamic> json) {
+    final rawDetails = json['details'];
+    final details = rawDetails is Map || rawDetails is List
+        ? rawDetails.toString()
+        : _asString(rawDetails);
     return AdminAuditLog(
-      id: (json['id'] ?? '').toString(),
-      actorUid: (json['actorUid'] ?? '').toString(),
-      action: (json['action'] ?? '').toString(),
-      targetType: (json['targetType'] ?? '').toString(),
-      targetId: (json['targetId'] ?? '').toString(),
-      timestamp: DateTime.tryParse((json['timestamp'] ?? '').toString()) ?? DateTime.now(),
-      details: (json['details'] ?? '').toString(),
+      id: _asString(json['id']),
+      actorUid: _asString(json['actorUid']),
+      action: _asString(json['action']),
+      targetType: _asString(json['targetType']),
+      targetId: _asString(json['targetId']),
+      timestamp: _asDateTime(json['timestamp']),
+      details: details,
+    );
+  }
+}
+
+class AdminUserRecord {
+  const AdminUserRecord({
+    required this.uid,
+    required this.email,
+    required this.name,
+    required this.phone,
+    required this.role,
+    this.providerType,
+    this.providerStatus,
+  });
+
+  final String uid;
+  final String email;
+  final String name;
+  final String phone;
+  final String role;
+  final String? providerType;
+  final String? providerStatus;
+
+  factory AdminUserRecord.fromJson(Map<String, dynamic> json) {
+    return AdminUserRecord(
+      uid: _asString(json['uid']),
+      email: _asString(json['email']),
+      name: _asString(json['name']),
+      phone: _asString(json['phone']),
+      role: _asString(json['role']),
+      providerType: _asNullableString(json['providerType']),
+      providerStatus: _asNullableString(json['providerStatus']),
+    );
+  }
+}
+
+class AdminOperationsSummary {
+  const AdminOperationsSummary({
+    required this.totalUsers,
+    required this.totalProviders,
+    required this.pendingProviders,
+    required this.verifiedProviders,
+    required this.rejectedProviders,
+    required this.totalListings,
+    required this.activeListings,
+    required this.totalOrders,
+    required this.activeOrdersCount,
+    required this.ordersByStatus,
+    required this.recentOrders,
+  });
+
+  final int totalUsers;
+  final int totalProviders;
+  final int pendingProviders;
+  final int verifiedProviders;
+  final int rejectedProviders;
+  final int totalListings;
+  final int activeListings;
+  final int totalOrders;
+  final int activeOrdersCount;
+  final Map<String, int> ordersByStatus;
+  final List<OrderItem> recentOrders;
+
+  factory AdminOperationsSummary.fromJson(Map<String, dynamic> json) {
+    final rawOrdersByStatus = json['ordersByStatus'];
+    final ordersByStatus = <String, int>{};
+    if (rawOrdersByStatus is Map) {
+      for (final entry in rawOrdersByStatus.entries) {
+        ordersByStatus[entry.key.toString()] =
+            int.tryParse(_asString(entry.value)) ?? 0;
+      }
+    }
+    final rawRecent = json['recentOrders'];
+    final recentOrders = rawRecent is List
+        ? rawRecent
+            .whereType<Map>()
+            .map((e) => OrderItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <OrderItem>[];
+    int asInt(dynamic v) => int.tryParse(_asString(v)) ?? 0;
+    return AdminOperationsSummary(
+      totalUsers: asInt(json['totalUsers']),
+      totalProviders: asInt(json['totalProviders']),
+      pendingProviders: asInt(json['pendingProviders']),
+      verifiedProviders: asInt(json['verifiedProviders']),
+      rejectedProviders: asInt(json['rejectedProviders']),
+      totalListings: asInt(json['totalListings']),
+      activeListings: asInt(json['activeListings']),
+      totalOrders: asInt(json['totalOrders']),
+      activeOrdersCount: asInt(json['activeOrdersCount']),
+      ordersByStatus: ordersByStatus,
+      recentOrders: recentOrders,
+    );
+  }
+}
+
+class MeProfile {
+  const MeProfile({
+    required this.uid,
+    required this.email,
+    required this.name,
+    required this.phone,
+    required this.role,
+    this.providerType,
+    this.providerStatus,
+    this.providerProfile,
+    this.createdAt,
+  });
+
+  final String uid;
+  final String email;
+  final String name;
+  final String phone;
+  final UserRole role;
+  final ProviderType? providerType;
+  final VerificationStatus? providerStatus;
+  final ProviderProfile? providerProfile;
+  final DateTime? createdAt;
+
+  factory MeProfile.fromJson(Map<String, dynamic> json) {
+    final rawProfile = json['providerProfile'];
+    ProviderProfile? profile;
+    if (rawProfile is Map) {
+      profile = ProviderProfile.fromJson(Map<String, dynamic>.from(rawProfile));
+    }
+    final providerTypeRaw = json['providerType']?.toString();
+    final providerStatusRaw = json['providerStatus']?.toString();
+    return MeProfile(
+      uid: _asString(json['uid']),
+      email: _asString(json['email']),
+      name: _asString(json['name']),
+      phone: _asString(json['phone']),
+      role: UserRole.fromValue(json['role']?.toString()),
+      providerType:
+          providerTypeRaw == null || providerTypeRaw.isEmpty ? null : ProviderType.fromValue(providerTypeRaw),
+      providerStatus: providerStatusRaw == null || providerStatusRaw.isEmpty
+          ? null
+          : VerificationStatus.fromValue(providerStatusRaw),
+      providerProfile: profile,
+      createdAt: _asNullableDateTime(json['createdAt']),
     );
   }
 }

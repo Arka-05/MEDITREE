@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_models.dart';
 import '../core/app_theme.dart';
-import '../screens/pharmacy_order_screen.dart';
+import '../screens/marketplace_orders_screen.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({
@@ -71,7 +71,7 @@ class AppDrawer extends StatelessWidget {
                   onTap: () {
                     Navigator.pop(context);
                     Navigator.of(context)
-                        .push(premiumRoute(const PharmacyOrdersScreen()));
+                        .push(premiumRoute(const MarketplaceOrdersScreen()));
                   },
                 ),
                 _DrawerItem(
