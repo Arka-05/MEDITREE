@@ -95,6 +95,13 @@ def _list_docs(col: str) -> list:
     return [d.to_dict() for d in _db().collection(col).stream()]
 
 
+def _delete_doc(col: str, doc_id: str):
+    if DEMO:
+        demo_store[col].pop(doc_id, None)
+        return
+    _db().collection(col).document(doc_id).delete()
+
+
 def _write_audit_log(
     actor_uid: str,
     action: str,
@@ -281,10 +288,10 @@ def _serialize_order(order: Optional[dict]) -> Optional[dict]:
     return doc
 
 
-# 1. Auth & Role Dependencies 
+# 1. Auth & Role Dependencies
 
 def require_auth(authorization: str = Header("")) -> dict:
-    """Verifies Firebase ID token and returns decoded user info + verified role."""
+    """Verifies Firebase ID token (with revocation check) and returns decoded user info + verified role."""
     if DEMO:
         return {
             "uid": "demo-user",
@@ -301,7 +308,11 @@ def require_auth(authorization: str = Header("")) -> dict:
     from firebase_admin import auth
     token = authorization.removeprefix("Bearer ").strip()
     try:
-        decoded = auth.verify_id_token(token)
+        decoded = auth.verify_id_token(token, check_revoked=True)
+    except auth.UserDisabledError:
+        raise HTTPException(403, "This account has been suspended by an administrator.")
+    except auth.RevokedIdTokenError:
+        raise HTTPException(401, "Session revoked. Please log in again.")
     except Exception:
         raise HTTPException(401, "Invalid or expired token. Please log in again.")
 
@@ -317,8 +328,10 @@ def require_auth(authorization: str = Header("")) -> dict:
         role = "admin"
         provider_type = None
     else:
-        # Check Firestore so newly verified providers work immediately before token refresh
+        # Check Firestore so newly verified providers work immediately and banned users stay blocked
         user_doc = _get_doc("users", uid)
+        if user_doc and user_doc.get("disabled") is True:
+            raise HTTPException(403, "This account has been suspended by an administrator.")
         if user_doc and user_doc.get("role"):
             role = user_doc["role"]
             provider_type = user_doc.get("providerType") or user_doc.get("provider_type") or provider_type
@@ -345,7 +358,7 @@ def require_role(*allowed_roles: str):
     return checker
 
 
-# 2. Pydantic Input Models (Accept camelCase or snake_case) 
+# 2. Pydantic Input Models (Accept camelCase or snake_case)
 
 class ProviderProfileIn(BaseModel):
     providerType: str = Field(validation_alias=AliasChoices("providerType", "provider_type"))
@@ -361,6 +374,13 @@ class RejectProviderIn(BaseModel):
     rejectionReason: str = Field(
         "Verification requirements not met.",
         validation_alias=AliasChoices("rejectionReason", "rejection_reason", "reason"),
+    )
+
+
+class BanUserIn(BaseModel):
+    reason: str = Field(
+        "Account suspended by administrator.",
+        validation_alias=AliasChoices("reason", "banReason", "ban_reason"),
     )
 
 
@@ -397,7 +417,7 @@ class OrderStatusUpdate(BaseModel):
     notes: Optional[str] = None
 
 
-# 3. Auth & Current User
+# 3. Auth & Current User 
 
 @router.get("/me")
 def get_me(user: dict = Depends(require_auth)):
@@ -413,6 +433,7 @@ def get_me(user: dict = Depends(require_auth)):
             "phone": user.get("phone", ""),
             "role": user["role"],
             "providerType": user.get("providerType"),
+            "disabled": False,
             "createdAt": timestamp,
         }
         _set_doc("users", uid, user_record, merge=False)
@@ -424,6 +445,7 @@ def get_me(user: dict = Depends(require_auth)):
             "phone": existing.get("phone") or user.get("phone", ""),
             "role": user["role"],
             "providerType": user.get("providerType") or existing.get("providerType") or existing.get("provider_type"),
+            "disabled": bool(existing.get("disabled", False)),
             "createdAt": existing.get("createdAt") or existing.get("created_at") or timestamp,
         }
         if existing.get("role") != user_record["role"] or "createdAt" not in existing:
@@ -437,7 +459,7 @@ def get_me(user: dict = Depends(require_auth)):
     }
 
 
-# 4. Provider Portal Endpoints
+# 4. Provider Portal Endpoints 
 
 @router.post("/providers/me", status_code=201)
 def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(require_auth)):
@@ -821,7 +843,7 @@ def get_order_prescription_url(
     }
 
 
-# --- 6. Admin Panel Endpoints ---
+# 6. Admin Panel Endpoints
 
 @router.get("/admin/providers")
 def admin_list_providers(
@@ -921,6 +943,139 @@ def admin_reject_provider(
 def admin_list_users(admin: dict = Depends(require_role("admin"))):
     users = _list_docs("users")
     return sorted(users, key=lambda u: u.get("createdAt") or "", reverse=True)
+
+
+@router.post("/admin/users/{user_id}/ban")
+def admin_ban_user(
+    user_id: str,
+    body: Optional[BanUserIn] = None,
+    admin: dict = Depends(require_role("admin")),
+):
+    if user_id == admin["uid"]:
+        raise HTTPException(400, "You cannot ban your own admin account.")
+
+    target_user = _get_doc("users", user_id)
+    if not target_user:
+        raise HTTPException(404, "User not found")
+
+    target_email = (target_user.get("email") or "").lower()
+    if target_email in ADMIN_EMAILS:
+        raise HTTPException(403, "Remove this email from Render's ADMIN_EMAILS before banning it.")
+
+    reason = (
+        body.reason.strip()
+        if body and body.reason.strip()
+        else "Account suspended by administrator."
+    )
+    timestamp = _now()
+
+    if not DEMO:
+        from firebase_admin import auth
+        try:
+            auth.update_user(user_id, disabled=True)
+            auth.revoke_refresh_tokens(user_id)
+        except auth.UserNotFoundError:
+            pass
+
+    updated_user = _set_doc("users", user_id, {
+        **target_user,
+        "disabled": True,
+        "banReason": reason,
+        "bannedAt": timestamp,
+    }, merge=False)
+
+    # Hide any active marketplace listings owned by the banned user
+    deactivated_listings = 0
+    for listing in _list_docs("service_listings"):
+        if listing.get("providerId") == user_id and listing.get("active") is True:
+            _set_doc("service_listings", listing["id"], {
+                **listing,
+                "active": False,
+                "updatedAt": timestamp,
+            }, merge=False)
+            deactivated_listings += 1
+
+    _write_audit_log(
+        actor_uid=admin["uid"],
+        action="BAN_USER",
+        target_type="user",
+        target_id=user_id,
+        details=f"Banned {target_email or user_id} ({deactivated_listings} listings hidden): {reason}",
+    )
+    return updated_user
+
+
+@router.post("/admin/users/{user_id}/unban")
+def admin_unban_user(user_id: str, admin: dict = Depends(require_role("admin"))):
+    target_user = _get_doc("users", user_id)
+    if not target_user:
+        raise HTTPException(404, "User not found")
+
+    if not DEMO:
+        from firebase_admin import auth
+        try:
+            auth.update_user(user_id, disabled=False)
+        except auth.UserNotFoundError:
+            pass
+
+    updated_user = _set_doc("users", user_id, {
+        **target_user,
+        "disabled": False,
+        "banReason": None,
+        "bannedAt": None,
+    }, merge=False)
+
+    _write_audit_log(
+        actor_uid=admin["uid"],
+        action="UNBAN_USER",
+        target_type="user",
+        target_id=user_id,
+        details=f"Unbanned {target_user.get('email') or user_id}",
+    )
+    return updated_user
+
+
+@router.delete("/admin/users/{user_id}")
+def admin_delete_user(user_id: str, admin: dict = Depends(require_role("admin"))):
+    if user_id == admin["uid"]:
+        raise HTTPException(400, "You cannot delete your own admin account.")
+
+    target_user = _get_doc("users", user_id)
+    if not target_user:
+        raise HTTPException(404, "User not found")
+
+    target_email = (target_user.get("email") or "").lower()
+    if target_email in ADMIN_EMAILS:
+        raise HTTPException(403, "Remove this email from Render's ADMIN_EMAILS before deleting it.")
+
+    if not DEMO:
+        from firebase_admin import auth
+        try:
+            auth.delete_user(user_id)
+        except auth.UserNotFoundError:
+            pass
+
+    _delete_doc("users", user_id)
+    _delete_doc("provider_profiles", user_id)
+
+    removed_listings = 0
+    for listing in _list_docs("service_listings"):
+        if listing.get("providerId") == user_id:
+            _delete_doc("service_listings", listing["id"])
+            removed_listings += 1
+
+    _write_audit_log(
+        actor_uid=admin["uid"],
+        action="DELETE_USER",
+        target_type="user",
+        target_id=user_id,
+        details=f"Deleted user {target_email or user_id} ({removed_listings} listings removed)",
+    )
+    return {
+        "deleted": True,
+        "uid": user_id,
+        "listingsRemoved": removed_listings,
+    }
 
 
 @router.get("/admin/operations")
