@@ -91,6 +91,15 @@ class MarketplaceRepository {
     return data.map(AdminUserRecord.fromJson).toList();
   }
 
+  Future<Map<String, dynamic>> banAdminUser(String uid, {String? reason}) =>
+      ApiService.banAdminUser(uid, reason: reason);
+
+  Future<Map<String, dynamic>> unbanAdminUser(String uid) =>
+      ApiService.unbanAdminUser(uid);
+
+  Future<Map<String, dynamic>> deleteAdminUser(String uid) =>
+      ApiService.deleteAdminUser(uid);
+
   Future<AdminOperationsSummary> getAdminOperations() async {
     final data = await ApiService.getAdminOperations();
     return AdminOperationsSummary.fromJson(data);

@@ -366,6 +366,31 @@ class ApiService {
   static Future<Map<String, dynamic>> rejectProvider(String providerId, {required String rejectionReason}) =>
       _post('/api/admin/providers/$providerId/reject', {'rejectionReason': rejectionReason});
   static Future<List<Map<String, dynamic>>> getAdminUsers() => _getList('/api/admin/users');
+  static Future<Map<String, dynamic>> banAdminUser(
+    String uid, {
+    String? reason,
+  }) async {
+    final encodedUid = Uri.encodeComponent(uid);
+    final data = await _send(
+      'POST',
+      '/api/admin/users/$encodedUid/ban',
+      body: {'reason': (reason ?? '').trim()},
+    );
+    if (data is Map<String, dynamic>) return data;
+    return <String, dynamic>{'ok': true};
+  }
+
+  static Future<Map<String, dynamic>> unbanAdminUser(String uid) async {
+    final encodedUid = Uri.encodeComponent(uid);
+    final data = await _send('POST', '/api/admin/users/$encodedUid/unban');
+    if (data is Map<String, dynamic>) return data;
+    return <String, dynamic>{'ok': true};
+  }
+
+  static Future<Map<String, dynamic>> deleteAdminUser(String uid) {
+    final encodedUid = Uri.encodeComponent(uid);
+    return deleteJson('/api/admin/users/$encodedUid');
+  }
   static Future<Map<String, dynamic>> getAdminOperations() => _getMap('/api/admin/operations');
   static Future<List<Map<String, dynamic>>> getAdminAuditLogs() => _getList('/api/admin/audit-logs');
 

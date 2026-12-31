@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/auth_preferences.dart';
+import '../state/marketplace_controller.dart';
 import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
 import '../widgets/auth/auth_decorations.dart';
@@ -109,6 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted || _isSubmitting) return;
 
     setState(() => _isSubmitting = true);
+    MarketplaceScope.maybeOf(context)?.clearAuthError();
     try {
       if (widget.signIn != null) {
         await widget.signIn!(email: identifier, password: password);
@@ -176,6 +178,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final marketplace = MarketplaceScope.maybeOf(context);
+    final authError = marketplace?.authErrorMessage;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -215,6 +219,56 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
+                      if (authError != null && authError.isNotEmpty) ...[
+                        Container(
+                          key: const Key('login-auth-error-banner'),
+                          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.danger.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.block_rounded,
+                                color: AppColors.danger,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  authError,
+                                  style: const TextStyle(
+                                    color: AppColors.danger,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: AppColors.danger,
+                                  size: 18,
+                                ),
+                                onPressed: () => marketplace?.clearAuthError(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       AuthCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

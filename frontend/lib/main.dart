@@ -15,6 +15,7 @@ import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/provider/provider_portal_shell.dart';
 import 'screens/splash_screen.dart';
+import 'services/api_service.dart';
 import 'state/marketplace_controller.dart';
 import 'widgets/home_background.dart';
 
@@ -72,12 +73,15 @@ class _HealthcareAppState extends State<HealthcareApp> {
   String? _resolvedStartupUid;
   bool _authChecked = false;
   bool _splashCompleted = false;
+  bool _forcingSignOut = false;
+  bool _blockedAccountRedirect = false;
 
   @override
   void initState() {
     super.initState();
     _state = widget.initialState ?? AppState();
     _marketplace = widget.marketplaceController ?? MarketplaceController();
+    _marketplace.addListener(_onMarketplaceChanged);
     _latestUser = _readCurrentUser();
     _authStream =
         widget.authStateChanges?.call() ??
@@ -86,11 +90,45 @@ class _HealthcareAppState extends State<HealthcareApp> {
       _latestUser = user;
       if (user == null) {
         _resolvedStartupUid = null;
+        _blockedAccountRedirect = false;
         _state.clear();
         _marketplace.clearSession();
       }
     });
     _bootstrapStartup();
+  }
+
+  void _onMarketplaceChanged() {
+    final blockedMessage = _marketplace.authErrorMessage;
+    if (blockedMessage != null &&
+        !_forcingSignOut &&
+        !_blockedAccountRedirect &&
+        _latestUser != null) {
+      _forceSignOutForBlockedAccount(blockedMessage);
+    }
+  }
+
+  Future<void> _forceSignOutForBlockedAccount(String message) async {
+    if (_forcingSignOut) return;
+    _forcingSignOut = true;
+    _marketplace.setAuthError(message);
+    _resolvedStartupUid = null;
+    _latestUser = null;
+    _blockedAccountRedirect = true;
+    if (mounted) setState(() {});
+    try {
+      await AuthPreferences.clearSession();
+      if (widget.signOut != null) {
+        await widget.signOut!();
+      } else {
+        await FirebaseAuth.instance.signOut();
+      }
+    } catch (_) {
+      // Keep redirecting to LoginScreen even if signOut fails.
+    } finally {
+      _forcingSignOut = false;
+      if (mounted) setState(() {});
+    }
   }
 
   User? _readCurrentUser() {
@@ -127,10 +165,16 @@ class _HealthcareAppState extends State<HealthcareApp> {
           } else {
             await _marketplace.resolveRoleForCurrentUser(user: user);
           }
-        } catch (_) {
-          // Allow handoff to proceed with cached/default role rather than hanging.
+          _resolvedStartupUid = user.uid;
+        } catch (e) {
+          if (MarketplaceController.isAccountRevokedOrSuspended(e)) {
+            final msg = e is ApiException ? e.message : e.toString();
+            await _forceSignOutForBlockedAccount(msg);
+          } else {
+            // Allow handoff to proceed with cached/default role rather than hanging.
+            _resolvedStartupUid = user.uid;
+          }
         }
-        _resolvedStartupUid = user.uid;
       } else {
         _latestUser = null;
         _resolvedStartupUid = null;
@@ -148,6 +192,7 @@ class _HealthcareAppState extends State<HealthcareApp> {
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _marketplace.removeListener(_onMarketplaceChanged);
     _state.dispose();
     _marketplace.dispose();
     super.dispose();
@@ -211,7 +256,9 @@ class _HealthcareAppState extends State<HealthcareApp> {
                         authStream: _authStream,
                         initialUser: _latestUser,
                         resolvedStartupUid: _resolvedStartupUid,
+                        blockedAccountRedirect: _blockedAccountRedirect,
                         resolveRole: widget.resolveRole,
+                        onBlockedAccount: _forceSignOutForBlockedAccount,
                       ),
               );
             },
@@ -228,13 +275,17 @@ class _AppGateContent extends StatelessWidget {
     required this.authStream,
     required this.initialUser,
     required this.resolvedStartupUid,
+    required this.blockedAccountRedirect,
     required this.resolveRole,
+    required this.onBlockedAccount,
   });
 
   final Stream<User?> authStream;
   final User? initialUser;
   final String? resolvedStartupUid;
+  final bool blockedAccountRedirect;
   final Future<void> Function(User user)? resolveRole;
+  final Future<void> Function(String message) onBlockedAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -244,13 +295,17 @@ class _AppGateContent extends StatelessWidget {
       initialData: initialUser,
       builder: (context, snapshot) {
         final user = snapshot.data;
-        if (user == null) {
+        if (user == null || blockedAccountRedirect) {
           return const LoginScreen();
         }
         if (resolvedStartupUid == user.uid && !controller.isResolvingRole) {
           return _workspaceShellFor(controller);
         }
-        return RoleGate(user: user, resolveRole: resolveRole);
+        return RoleGate(
+          user: user,
+          resolveRole: resolveRole,
+          onBlockedAccount: onBlockedAccount,
+        );
       },
     );
   }
@@ -278,9 +333,15 @@ Widget _workspaceShellFor(MarketplaceController controller) {
 }
 
 class RoleGate extends StatefulWidget {
-  const RoleGate({super.key, required this.user, this.resolveRole});
+  const RoleGate({
+    super.key,
+    required this.user,
+    this.resolveRole,
+    this.onBlockedAccount,
+  });
   final User user;
   final Future<void> Function(User user)? resolveRole;
+  final Future<void> Function(String message)? onBlockedAccount;
 
   @override
   State<RoleGate> createState() => _RoleGateState();
@@ -289,6 +350,7 @@ class RoleGate extends StatefulWidget {
 class _RoleGateState extends State<RoleGate> {
   Future<void>? _future;
   String? _uid;
+  bool _handledBlockedAccount = false;
 
   @override
   void didChangeDependencies() {
@@ -305,10 +367,28 @@ class _RoleGateState extends State<RoleGate> {
   void _ensureResolved({bool force = false}) {
     if (!force && _uid == widget.user.uid && _future != null) return;
     _uid = widget.user.uid;
+    _handledBlockedAccount = false;
     final controller = MarketplaceScope.of(context);
-    _future = widget.resolveRole != null
+    final rawFuture = widget.resolveRole != null
         ? widget.resolveRole!(widget.user)
         : controller.resolveRoleForCurrentUser(user: widget.user);
+    _future = rawFuture.catchError((Object e) async {
+      if (MarketplaceController.isAccountRevokedOrSuspended(e)) {
+        _handledBlockedAccount = true;
+        final msg = e is ApiException ? e.message : e.toString();
+        controller.setAuthError(msg);
+        if (widget.onBlockedAccount != null) {
+          await widget.onBlockedAccount!(msg);
+        } else {
+          await AuthPreferences.clearSession();
+          try {
+            await FirebaseAuth.instance.signOut();
+          } catch (_) {}
+        }
+        return;
+      }
+      throw e;
+    });
   }
 
   @override
@@ -319,7 +399,8 @@ class _RoleGateState extends State<RoleGate> {
       builder: (context, snapshot) {
         final waiting =
             snapshot.connectionState == ConnectionState.waiting ||
-            controller.isResolvingRole;
+            controller.isResolvingRole ||
+            _handledBlockedAccount;
         if (waiting) {
           return const Scaffold(
             backgroundColor: Colors.transparent,

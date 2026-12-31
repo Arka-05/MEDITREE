@@ -18,6 +18,7 @@ class MarketplaceController extends ChangeNotifier {
   bool _isLoading = false;
   bool _isResolvingRole = false;
   String? _errorMessage;
+  String? _authErrorMessage;
   String? _activeUid;
   int _sessionToken = 0;
 
@@ -49,6 +50,7 @@ class MarketplaceController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isResolvingRole => _isResolvingRole;
   String? get errorMessage => _errorMessage;
+  String? get authErrorMessage => _authErrorMessage;
   List<ProviderProfile> get providers => List.unmodifiable(_providers);
   List<ServiceListing> get listings => List.unmodifiable(_listings);
   List<OrderItem> get orders => List.unmodifiable(_orders);
@@ -78,6 +80,27 @@ class MarketplaceController extends ChangeNotifier {
     if (_errorMessage == null) return;
     _errorMessage = null;
     notifyListeners();
+  }
+
+  void setAuthError(String message) {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty || _authErrorMessage == trimmed) return;
+    _authErrorMessage = trimmed;
+    notifyListeners();
+  }
+
+  void clearAuthError() {
+    if (_authErrorMessage == null) return;
+    _authErrorMessage = null;
+    notifyListeners();
+  }
+
+  static bool isAccountRevokedOrSuspended(Object error) {
+    if (error is! ApiException) return false;
+    final code = error.statusCode;
+    if (code != 401 && code != 403) return false;
+    final lower = error.message.toLowerCase();
+    return lower.contains('suspended') || lower.contains('revoked');
   }
 
   bool _isStale(int token, String? uid) => token != _sessionToken || uid != _activeUid;
@@ -114,6 +137,7 @@ class MarketplaceController extends ChangeNotifier {
       }
       final me = await _repository.fetchMe();
       if (_isStale(token, uid)) return;
+      _authErrorMessage = null;
       _me = me;
       _providerProfile = me.providerProfile;
       final allowed = AppWorkspace.allowedForRole(me.role);
@@ -132,7 +156,15 @@ class MarketplaceController extends ChangeNotifier {
       }
     } catch (e) {
       if (!_isStale(token, uid)) {
-        _errorMessage = _message(e);
+        final msg = _message(e);
+        _errorMessage = msg;
+        if (isAccountRevokedOrSuspended(e)) {
+          _authErrorMessage = msg;
+          _me = null;
+          _providerProfile = null;
+          _activeWorkspace = null;
+          rethrow;
+        }
         // Keep last known role if any; otherwise fall back to patient to avoid lockout.
         _me ??= MeProfile(uid: uid ?? '', email: current?.email ?? '', name: current?.displayName ?? '', phone: '', role: UserRole.patient);
         final allowed = AppWorkspace.allowedForRole(role);
@@ -395,6 +427,18 @@ class MarketplaceController extends ChangeNotifier {
   Future<void> loadAdminUsers() async {
     _adminUsers = await _repository.getAdminUsers();
     notifyListeners();
+  }
+
+  Future<void> banAdminUser(String uid, {String? reason}) async {
+    await _repository.banAdminUser(uid, reason: reason);
+  }
+
+  Future<void> unbanAdminUser(String uid) async {
+    await _repository.unbanAdminUser(uid);
+  }
+
+  Future<void> deleteAdminUser(String uid) async {
+    await _repository.deleteAdminUser(uid);
   }
 
   Future<void> loadAdminOperations() async {

@@ -573,6 +573,9 @@ class AdminUserRecord {
     required this.role,
     this.providerType,
     this.providerStatus,
+    this.disabled = false,
+    this.banReason,
+    this.bannedAt,
   });
 
   final String uid;
@@ -582,6 +585,9 @@ class AdminUserRecord {
   final String role;
   final String? providerType;
   final String? providerStatus;
+  final bool disabled;
+  final String? banReason;
+  final String? bannedAt;
 
   factory AdminUserRecord.fromJson(Map<String, dynamic> json) {
     return AdminUserRecord(
@@ -592,6 +598,9 @@ class AdminUserRecord {
       role: _asString(json['role']),
       providerType: _asNullableString(json['providerType']),
       providerStatus: _asNullableString(json['providerStatus']),
+      disabled: json['disabled'] == true,
+      banReason: _asNullableString(json['banReason']),
+      bannedAt: _asNullableString(json['bannedAt']),
     );
   }
 }
