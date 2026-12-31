@@ -10,6 +10,7 @@ import '../widgets/app_drawer.dart';
 import '../widgets/gradient_icon.dart';
 import 'appointments_screen.dart';
 import 'emergency_bot_screen.dart';
+import 'history_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'reports_screen.dart';
@@ -350,6 +351,7 @@ class _MainShellState extends State<MainShell> {
                     ),
                     const AppointmentsScreen(),
                     const ReportsScreen(),
+                    const HistoryScreen(),
                     const ProfileScreen(),
                   ],
                 ),

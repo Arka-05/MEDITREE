@@ -36,10 +36,16 @@ const _destinations = [
     index: 2,
   ),
   _NavDestination(
+    label: 'History',
+    icon: Icons.history_rounded,
+    activeIcon: Icons.history_rounded,
+    index: 3,
+  ),
+  _NavDestination(
     label: 'Profile',
     icon: Icons.person_outline_rounded,
     activeIcon: Icons.person_rounded,
-    index: 3,
+    index: 4,
   ),
 ];
 
@@ -100,6 +106,11 @@ class AppBottomNav extends StatelessWidget {
               _NavItem(
                 destination: _destinations[3],
                 selected: currentIndex == 3,
+                onTap: onSelected,
+              ),
+              _NavItem(
+                destination: _destinations[4],
+                selected: currentIndex == 4,
                 onTap: onSelected,
               ),
             ],
