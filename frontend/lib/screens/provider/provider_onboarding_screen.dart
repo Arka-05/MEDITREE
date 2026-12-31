@@ -4,6 +4,7 @@ import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import '../../widgets/document_helper.dart';
 
 class ProviderOnboardingScreen extends StatefulWidget {
   const ProviderOnboardingScreen({super.key});
@@ -19,7 +20,9 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
   final _address = TextEditingController();
   final _licenseNumber = TextEditingController();
   ProviderType _type = ProviderType.doctor;
+  PickedDocument? _pendingKycFile;
   bool _saving = false;
+  bool _viewingKyc = false;
   bool _loaded = false;
 
   @override
@@ -47,10 +50,33 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
     super.dispose();
   }
 
+  Future<void> _pickKyc() async {
+    final picked = await pickDocumentFile(context);
+    if (picked == null || !mounted) return;
+    setState(() => _pendingKycFile = picked);
+  }
+
+  Future<void> _viewKyc(ProviderProfile profile) async {
+    if (_viewingKyc) return;
+    setState(() => _viewingKyc = true);
+    try {
+      final link = await MarketplaceScope.of(context).getProviderKycLink(profile.id);
+      if (!mounted) return;
+      await openSignedDocument(context, link, title: 'KYC Document');
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _viewingKyc = false);
+    }
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false) || _saving) return;
     setState(() => _saving = true);
     final c = MarketplaceScope.of(context);
+    final kycFile = _pendingKycFile;
     try {
       await c.submitProviderProfile(
         providerType: _type,
@@ -60,13 +86,25 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
         address: _address.text.trim(),
         licenseNumber: _licenseNumber.text.trim(),
       );
+      if (kycFile != null) {
+        await c.uploadMyKyc(bytes: kycFile.bytes, fileName: kycFile.fileName);
+        if (mounted) setState(() => _pendingKycFile = null);
+      }
       try {
         await c.refreshStatus();
       } catch (_) {
         // Keep the saved profile visible even if status refresh fails.
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Provider profile submitted for verification.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            kycFile != null
+                ? 'Provider profile and KYC document submitted for verification.'
+                : 'Provider profile submitted for verification.',
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
@@ -79,6 +117,10 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
+    final profile = c.providerProfile;
+    final hasUploadedKyc = profile?.hasKycDocument == true;
+    final uploadedFileName = profile?.kycFileName;
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -105,8 +147,105 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
             TextFormField(controller: _address, decoration: const InputDecoration(labelText: 'Address'), maxLines: 2, validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
             const SizedBox(height: 12),
             TextFormField(controller: _licenseNumber, decoration: const InputDecoration(labelText: 'License number'), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
+            const SizedBox(height: 14),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'License / KYC Document',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Supports JPG, PNG, WEBP, or PDF up to 10 MB.',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted),
+                    ),
+                    if (_pendingKycFile != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.description_outlined, size: 18, color: AppColors.emerald),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Selected: ${_pendingKycFile!.fileName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove selected file',
+                            onPressed: _saving ? null : () => setState(() => _pendingKycFile = null),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                        ],
+                      ),
+                    ] else if (hasUploadedKyc) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.verified_outlined, size: 18, color: AppColors.emerald),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              uploadedFileName?.isNotEmpty == true
+                                  ? uploadedFileName!
+                                  : 'KYC document uploaded',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('onboarding-view-kyc-button'),
+                            onPressed: _viewingKyc || profile == null ? null : () => _viewKyc(profile),
+                            icon: _viewingKyc
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.visibility_outlined, size: 16),
+                            label: const Text('View KYC'),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      key: const Key('onboarding-upload-kyc-button'),
+                      onPressed: _saving ? null : _pickKyc,
+                      icon: const Icon(Icons.upload_file_rounded, size: 18),
+                      label: Text(
+                        _pendingKycFile != null || hasUploadedKyc
+                            ? 'Replace License / KYC Document'
+                            : 'Upload License / KYC Document (Image or PDF)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
-            SizedBox(width: double.infinity, child: FilledButton(onPressed: _saving ? null : _submit, child: Text(_saving ? 'Submitting...' : 'Submit for verification'))),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _submit,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.send_rounded, size: 18),
+                label: Text(_saving ? 'Submitting...' : 'Submit for verification'),
+              ),
+            ),
           ]),
         ),
       ],

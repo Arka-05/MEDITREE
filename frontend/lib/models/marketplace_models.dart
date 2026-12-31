@@ -212,6 +212,9 @@ class ProviderProfile {
     this.licenseNumber = '',
     this.verifiedAt,
     this.rejectionReason,
+    this.kycDocumentUrl,
+    this.kycFileName,
+    this.hasKycDocument = false,
   });
 
   final String id;
@@ -227,6 +230,9 @@ class ProviderProfile {
   final DateTime submittedAt;
   final DateTime? verifiedAt;
   final String? rejectionReason;
+  final String? kycDocumentUrl;
+  final String? kycFileName;
+  final bool hasKycDocument;
 
   ProviderProfile copyWith({
     String? id,
@@ -244,6 +250,9 @@ class ProviderProfile {
     bool clearVerifiedAt = false,
     String? rejectionReason,
     bool clearRejectionReason = false,
+    String? kycDocumentUrl,
+    String? kycFileName,
+    bool? hasKycDocument,
   }) {
     return ProviderProfile(
       id: id ?? this.id,
@@ -260,6 +269,9 @@ class ProviderProfile {
       verifiedAt: clearVerifiedAt ? null : (verifiedAt ?? this.verifiedAt),
       rejectionReason:
           clearRejectionReason ? null : (rejectionReason ?? this.rejectionReason),
+      kycDocumentUrl: kycDocumentUrl ?? this.kycDocumentUrl,
+      kycFileName: kycFileName ?? this.kycFileName,
+      hasKycDocument: hasKycDocument ?? this.hasKycDocument,
     );
   }
 
@@ -277,6 +289,9 @@ class ProviderProfile {
         'submittedAt': submittedAt.toIso8601String(),
         'verifiedAt': verifiedAt?.toIso8601String(),
         'rejectionReason': rejectionReason,
+        'kycDocumentUrl': kycDocumentUrl,
+        'kycFileName': kycFileName,
+        'hasKycDocument': hasKycDocument,
       };
 
   factory ProviderProfile.fromJson(Map<String, dynamic> json) {
@@ -294,6 +309,9 @@ class ProviderProfile {
       submittedAt: _asDateTime(json['submittedAt']),
       verifiedAt: _asNullableDateTime(json['verifiedAt']),
       rejectionReason: _asNullableString(json['rejectionReason']),
+      kycDocumentUrl: _asNullableString(json['kycDocumentUrl']),
+      kycFileName: _asNullableString(json['kycFileName']),
+      hasKycDocument: json['hasKycDocument'] == true,
     );
   }
 }
@@ -380,6 +398,12 @@ class OrderItem {
     this.serviceTitle = '',
     this.amount = '',
     this.notes = '',
+    this.reportUrl,
+    this.reportFileName,
+    this.hasReport = false,
+    this.prescriptionUrl,
+    this.prescriptionFileName,
+    this.hasPrescription = false,
   });
 
   final String id;
@@ -392,8 +416,22 @@ class OrderItem {
   final String serviceTitle;
   final String amount;
   final String notes;
+  final String? reportUrl;
+  final String? reportFileName;
+  final bool hasReport;
+  final String? prescriptionUrl;
+  final String? prescriptionFileName;
+  final bool hasPrescription;
 
-  OrderItem copyWith({String? status}) {
+  OrderItem copyWith({
+    String? status,
+    String? reportUrl,
+    String? reportFileName,
+    bool? hasReport,
+    String? prescriptionUrl,
+    String? prescriptionFileName,
+    bool? hasPrescription,
+  }) {
     return OrderItem(
       id: id,
       type: type,
@@ -405,6 +443,12 @@ class OrderItem {
       serviceTitle: serviceTitle,
       amount: amount,
       notes: notes,
+      reportUrl: reportUrl ?? this.reportUrl,
+      reportFileName: reportFileName ?? this.reportFileName,
+      hasReport: hasReport ?? this.hasReport,
+      prescriptionUrl: prescriptionUrl ?? this.prescriptionUrl,
+      prescriptionFileName: prescriptionFileName ?? this.prescriptionFileName,
+      hasPrescription: hasPrescription ?? this.hasPrescription,
     );
   }
 
@@ -419,6 +463,12 @@ class OrderItem {
         'serviceTitle': serviceTitle,
         'amount': amount,
         'notes': notes,
+        'reportUrl': reportUrl,
+        'reportFileName': reportFileName,
+        'hasReport': hasReport,
+        'prescriptionUrl': prescriptionUrl,
+        'prescriptionFileName': prescriptionFileName,
+        'hasPrescription': hasPrescription,
       };
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
@@ -433,6 +483,32 @@ class OrderItem {
       serviceTitle: _asString(json['serviceTitle']),
       amount: _asString(json['amount']),
       notes: _asString(json['notes']),
+      reportUrl: _asNullableString(json['reportUrl']),
+      reportFileName: _asNullableString(json['reportFileName']),
+      hasReport: json['hasReport'] == true,
+      prescriptionUrl: _asNullableString(json['prescriptionUrl']),
+      prescriptionFileName: _asNullableString(json['prescriptionFileName']),
+      hasPrescription: json['hasPrescription'] == true,
+    );
+  }
+}
+
+class SignedDocumentLink {
+  const SignedDocumentLink({
+    required this.url,
+    this.fileName,
+    this.contentType,
+  });
+
+  final String url;
+  final String? fileName;
+  final String? contentType;
+
+  factory SignedDocumentLink.fromJson(Map<String, dynamic> json) {
+    return SignedDocumentLink(
+      url: _asString(json['url'] ?? json['signedUrl']),
+      fileName: _asNullableString(json['fileName'] ?? json['filename']),
+      contentType: _asNullableString(json['contentType'] ?? json['mimeType']),
     );
   }
 }

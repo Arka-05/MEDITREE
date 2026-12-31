@@ -9,6 +9,7 @@ import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import '../../widgets/app_chip.dart';
+import '../../widgets/document_helper.dart';
 import '../../widgets/gradient_icon.dart';
 import '../../widgets/nearby_care_map.dart';
 import '../../widgets/section_header.dart';
@@ -91,34 +92,61 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
 
   Future<void> _orderMarketplaceListing(ServiceListing listing) async {
     final app = AppScope.of(context);
+    final orderType = _marketplaceOrderType(widget.config.type);
+    final isMedicineOrder = orderType == 'medicine';
     final nameController = TextEditingController(text: app.user.name);
     final phoneController = TextEditingController(text: app.user.phone);
     final notesController = TextEditingController();
+    PickedDocument? prescriptionFile;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Place order'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(listing.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Patient name')),
-            const SizedBox(height: 8),
-            TextField(controller: phoneController, decoration: const InputDecoration(labelText: 'Patient phone')),
-            const SizedBox(height: 8),
-            TextField(controller: notesController, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
-          ]),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Place order'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(listing.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Patient name')),
+              const SizedBox(height: 8),
+              TextField(controller: phoneController, decoration: const InputDecoration(labelText: 'Patient phone')),
+              const SizedBox(height: 8),
+              TextField(controller: notesController, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
+              if (isMedicineOrder) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await pickDocumentFile(ctx);
+                      if (picked != null) {
+                        setDialogState(() => prescriptionFile = picked);
+                      }
+                    },
+                    icon: const Icon(Icons.upload_file_rounded, size: 18),
+                    label: Text(
+                      prescriptionFile == null
+                          ? 'Attach Prescription (optional)'
+                          : prescriptionFile!.fileName,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
-        ],
       ),
     );
     if (ok != true || !mounted) return;
+    final controller = MarketplaceScope.of(context);
     try {
-      await MarketplaceScope.of(context).placeMarketplaceOrder(
-        type: _marketplaceOrderType(widget.config.type),
+      final created = await controller.placeMarketplaceOrder(
+        type: orderType,
         providerId: listing.providerId,
         serviceId: listing.id,
         serviceTitle: listing.title,
@@ -127,6 +155,35 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
         amount: listing.price,
         notes: notesController.text.trim(),
       );
+      if (prescriptionFile != null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Order placed. Uploading prescription...')),
+          );
+        }
+        try {
+          await controller.uploadOrderPrescription(
+            created.id,
+            bytes: prescriptionFile!.bytes,
+            fileName: prescriptionFile!.fileName,
+          );
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(content: Text('Order placed with prescription attached.')),
+            );
+        } catch (e) {
+          if (!mounted) return;
+          final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(content: Text('Order placed, but prescription upload failed: $msg')),
+            );
+        }
+        return;
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed.')));
     } catch (e) {

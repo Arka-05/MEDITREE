@@ -419,6 +419,138 @@ class MarketplaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Phase 4: Document uploads & signed document links
+  Future<ProviderProfile?> uploadMyKyc({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final data = await _repository.uploadMyKycDocument(
+      bytes: bytes,
+      fileName: fileName,
+    );
+    ProviderProfile? updated;
+    if (data.containsKey('id') && data['id'] != null && data['id'].toString().isNotEmpty) {
+      updated = ProviderProfile.fromJson(data);
+    } else if (_providerProfile != null) {
+      updated = _providerProfile!.copyWith(
+        kycDocumentUrl: (data['kycDocumentUrl'] ?? data['url'])?.toString(),
+        kycFileName: (data['kycFileName'] ?? data['fileName'] ?? fileName).toString(),
+        hasKycDocument: true,
+      );
+    } else {
+      updated = await _repository.fetchMyProviderProfile();
+    }
+    if (updated != null) {
+      _providerProfile = updated;
+      _me = _me == null
+          ? null
+          : MeProfile(
+              uid: _me!.uid,
+              email: _me!.email,
+              name: _me!.name,
+              phone: _me!.phone,
+              role: _me!.role,
+              providerType: updated.providerType,
+              providerStatus: updated.status,
+              providerProfile: updated,
+              createdAt: _me!.createdAt,
+            );
+      notifyListeners();
+    }
+    return updated;
+  }
+
+  Future<SignedDocumentLink> getProviderKycLink(String providerId) =>
+      _repository.getProviderKycUrl(providerId);
+
+  Future<OrderItem?> uploadOrderReport(
+    String orderId, {
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final data = await _repository.uploadOrderReport(
+      orderId,
+      bytes: bytes,
+      fileName: fileName,
+    );
+    OrderItem? updated;
+    if (data.containsKey('id') && data['id'] != null && data['id'].toString().isNotEmpty) {
+      updated = OrderItem.fromJson(data);
+      _orders = _orders.map((o) => o.id == orderId ? updated! : o).toList();
+      _myOrders = _myOrders.map((o) => o.id == orderId ? updated! : o).toList();
+    } else {
+      final newUrl = (data['reportUrl'] ?? data['url'])?.toString();
+      final newName = (data['reportFileName'] ?? data['fileName'] ?? fileName).toString();
+      _orders = _orders
+          .map((o) => o.id == orderId
+              ? o.copyWith(reportUrl: newUrl, reportFileName: newName, hasReport: true)
+              : o)
+          .toList();
+      _myOrders = _myOrders
+          .map((o) => o.id == orderId
+              ? o.copyWith(reportUrl: newUrl, reportFileName: newName, hasReport: true)
+              : o)
+          .toList();
+      final match = _orders.where((o) => o.id == orderId);
+      if (match.isNotEmpty) updated = match.first;
+    }
+    notifyListeners();
+    return updated;
+  }
+
+  Future<SignedDocumentLink> getOrderReportLink(
+    String orderId, {
+    bool download = false,
+  }) =>
+      _repository.getOrderReportUrl(orderId, download: download);
+
+  Future<OrderItem?> uploadOrderPrescription(
+    String orderId, {
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final data = await _repository.uploadOrderPrescription(
+      orderId,
+      bytes: bytes,
+      fileName: fileName,
+    );
+    OrderItem? updated;
+    if (data.containsKey('id') && data['id'] != null && data['id'].toString().isNotEmpty) {
+      updated = OrderItem.fromJson(data);
+      _orders = _orders.map((o) => o.id == orderId ? updated! : o).toList();
+      _myOrders = _myOrders.map((o) => o.id == orderId ? updated! : o).toList();
+    } else {
+      final newUrl = (data['prescriptionUrl'] ?? data['url'])?.toString();
+      final newName =
+          (data['prescriptionFileName'] ?? data['fileName'] ?? fileName).toString();
+      _orders = _orders
+          .map((o) => o.id == orderId
+              ? o.copyWith(
+                  prescriptionUrl: newUrl,
+                  prescriptionFileName: newName,
+                  hasPrescription: true,
+                )
+              : o)
+          .toList();
+      _myOrders = _myOrders
+          .map((o) => o.id == orderId
+              ? o.copyWith(
+                  prescriptionUrl: newUrl,
+                  prescriptionFileName: newName,
+                  hasPrescription: true,
+                )
+              : o)
+          .toList();
+      final match = _myOrders.where((o) => o.id == orderId);
+      if (match.isNotEmpty) updated = match.first;
+    }
+    notifyListeners();
+    return updated;
+  }
+
+  Future<SignedDocumentLink> getOrderPrescriptionLink(String orderId) =>
+      _repository.getOrderPrescriptionUrl(orderId);
+
   // Legacy compatibility for old screens calling these names.
   Future<void> saveListing(ServiceListing listing) async {
     final isNew = !_listings.any((l) => l.id == listing.id);

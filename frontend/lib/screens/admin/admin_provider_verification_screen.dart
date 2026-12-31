@@ -4,6 +4,7 @@ import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import '../../widgets/document_helper.dart';
 
 class AdminProviderVerificationScreen extends StatefulWidget {
   const AdminProviderVerificationScreen({super.key});
@@ -14,6 +15,7 @@ class AdminProviderVerificationScreen extends StatefulWidget {
 class _AdminProviderVerificationScreenState extends State<AdminProviderVerificationScreen> {
   String _status = 'pending';
   bool _loading = false;
+  String? _loadingKycId;
   List<ProviderProfile> _items = const [];
 
   @override
@@ -35,6 +37,26 @@ class _AdminProviderVerificationScreenState extends State<AdminProviderVerificat
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _viewKyc(ProviderProfile p) async {
+    if (_loadingKycId != null) return;
+    setState(() => _loadingKycId = p.id);
+    try {
+      final link = await MarketplaceScope.of(context).getProviderKycLink(p.id);
+      if (!mounted) return;
+      await openSignedDocument(
+        context,
+        link,
+        title: 'KYC Document • ${p.displayName}',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _loadingKycId = null);
     }
   }
 
@@ -90,15 +112,37 @@ class _AdminProviderVerificationScreenState extends State<AdminProviderVerificat
                   Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   const SizedBox(height: 4),
                   Text('${p.providerType.label} • ${p.ownerEmail}\n${p.phone}\n${p.address}', style: const TextStyle(color: AppColors.mutedNavy, height: 1.35)),
+                  if ((p.kycFileName ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'KYC: ${p.kycFileName}',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ],
                   if ((p.rejectionReason ?? '').isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text('Reason: ${p.rejectionReason}', style: const TextStyle(color: Colors.red)),
                   ],
-                  if (_status == 'pending') ...[
+                  if (p.hasKycDocument || _status == 'pending') ...[
                     const SizedBox(height: 10),
                     Wrap(spacing: 8, runSpacing: 8, children: [
-                      FilledButton(onPressed: () => _approve(p), child: const Text('Approve')),
-                      OutlinedButton(onPressed: () => _reject(p), child: const Text('Reject')),
+                      if (p.hasKycDocument)
+                        OutlinedButton.icon(
+                          key: Key('admin-view-kyc-${p.id}'),
+                          onPressed: _loadingKycId == p.id ? null : () => _viewKyc(p),
+                          icon: _loadingKycId == p.id
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.description_outlined, size: 17),
+                          label: const Text('View KYC Document'),
+                        ),
+                      if (_status == 'pending') ...[
+                        FilledButton(onPressed: () => _approve(p), child: const Text('Approve')),
+                        OutlinedButton(onPressed: () => _reject(p), child: const Text('Reject')),
+                      ],
                     ]),
                   ],
                 ]),

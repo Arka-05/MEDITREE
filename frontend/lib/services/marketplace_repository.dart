@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/marketplace_models.dart';
 import 'api_service.dart';
 
@@ -97,5 +99,44 @@ class MarketplaceRepository {
   Future<List<AdminAuditLog>> getAdminAuditLogs() async {
     final data = await ApiService.getAdminAuditLogs();
     return data.map(AdminAuditLog.fromJson).toList();
+  }
+
+  // Phase 4: Document uploads & signed document URLs
+  Future<Map<String, dynamic>> uploadMyKycDocument({
+    required Uint8List bytes,
+    required String fileName,
+  }) =>
+      ApiService.uploadMyKycDocument(bytes: bytes, fileName: fileName);
+
+  Future<SignedDocumentLink> getProviderKycUrl(String providerId) async {
+    final data = await ApiService.getProviderKycUrl(providerId);
+    return SignedDocumentLink.fromJson(data);
+  }
+
+  Future<Map<String, dynamic>> uploadOrderReport(
+    String orderId, {
+    required Uint8List bytes,
+    required String fileName,
+  }) =>
+      ApiService.uploadOrderReport(orderId, bytes: bytes, fileName: fileName);
+
+  Future<SignedDocumentLink> getOrderReportUrl(
+    String orderId, {
+    bool download = false,
+  }) async {
+    final data = await ApiService.getOrderReportUrl(orderId, download: download);
+    return SignedDocumentLink.fromJson(data);
+  }
+
+  Future<Map<String, dynamic>> uploadOrderPrescription(
+    String orderId, {
+    required Uint8List bytes,
+    required String fileName,
+  }) =>
+      ApiService.uploadOrderPrescription(orderId, bytes: bytes, fileName: fileName);
+
+  Future<SignedDocumentLink> getOrderPrescriptionUrl(String orderId) async {
+    final data = await ApiService.getOrderPrescriptionUrl(orderId);
+    return SignedDocumentLink.fromJson(data);
   }
 }

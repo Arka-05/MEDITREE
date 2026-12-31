@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode});
@@ -366,4 +368,135 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> getAdminUsers() => _getList('/api/admin/users');
   static Future<Map<String, dynamic>> getAdminOperations() => _getMap('/api/admin/operations');
   static Future<List<Map<String, dynamic>>> getAdminAuditLogs() => _getList('/api/admin/audit-logs');
+
+  // Phase 4: Document uploads & signed URLs
+  static MediaType _contentTypeForFileName(String fileName) {
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : '';
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg':
+        return MediaType('image', 'jpeg');
+      case 'png':
+        return MediaType('image', 'png');
+      case 'webp':
+        return MediaType('image', 'webp');
+      case 'pdf':
+        return MediaType('application', 'pdf');
+      default:
+        return MediaType('application', 'octet-stream');
+    }
+  }
+
+  static Future<Map<String, dynamic>> _uploadDocument(
+    String path, {
+    required Uint8List bytes,
+    required String fileName,
+    String fieldName = 'file',
+  }) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final user = FirebaseAuth.instance.currentUser;
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiException(
+        'You are not logged in. Please sign in again.',
+        statusCode: 401,
+      );
+    }
+
+    final request = http.MultipartRequest('POST', uri);
+    request.headers['Authorization'] = 'Bearer $token';
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        fieldName,
+        bytes,
+        filename: fileName,
+        contentType: _contentTypeForFileName(fileName),
+      ),
+    );
+
+    late http.Response response;
+    try {
+      final streamed = await request.send().timeout(timeout);
+      response = await http.Response.fromStream(streamed).timeout(timeout);
+    } on TimeoutException {
+      throw const ApiException('The upload took too long. Please try again.');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        'Cannot reach the server. Check your connection and try again.',
+      );
+    }
+
+    dynamic data;
+    try {
+      data = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+    } catch (_) {
+      data = null;
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (data is Map<String, dynamic>) return data;
+      if (data is Map) return Map<String, dynamic>.from(data);
+      return <String, dynamic>{};
+    }
+
+    String message = 'Request failed (${response.statusCode})';
+    if (data is Map) {
+      final detail = data['detail'];
+      if (detail is String && detail.isNotEmpty) {
+        message = detail;
+      } else if (detail is List && detail.isNotEmpty) {
+        final first = detail.first;
+        if (first is Map && first['msg'] is String) {
+          message = 'Invalid request: ${first['msg']}';
+        }
+      }
+    }
+    throw ApiException(message, statusCode: response.statusCode);
+  }
+
+  static Future<Map<String, dynamic>> uploadMyKycDocument({
+    required Uint8List bytes,
+    required String fileName,
+  }) =>
+      _uploadDocument('/api/providers/me/kyc', bytes: bytes, fileName: fileName);
+
+  static Future<Map<String, dynamic>> getProviderKycUrl(String providerId) =>
+      _getMap('/api/providers/$providerId/kyc');
+
+  static Future<Map<String, dynamic>> uploadOrderReport(
+    String orderId, {
+    required Uint8List bytes,
+    required String fileName,
+  }) =>
+      _uploadDocument(
+        '/api/providers/orders/$orderId/report',
+        bytes: bytes,
+        fileName: fileName,
+      );
+
+  static Future<Map<String, dynamic>> getOrderReportUrl(
+    String orderId, {
+    bool download = false,
+  }) =>
+      _getMap(
+        '/api/orders/$orderId/report${download ? '?download=true' : ''}',
+      );
+
+  static Future<Map<String, dynamic>> uploadOrderPrescription(
+    String orderId, {
+    required Uint8List bytes,
+    required String fileName,
+  }) =>
+      _uploadDocument(
+        '/api/orders/$orderId/prescription',
+        bytes: bytes,
+        fileName: fileName,
+      );
+
+  static Future<Map<String, dynamic>> getOrderPrescriptionUrl(String orderId) =>
+      _getMap('/api/orders/$orderId/prescription');
 }

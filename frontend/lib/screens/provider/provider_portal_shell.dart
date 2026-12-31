@@ -4,6 +4,7 @@ import '../../core/app_theme.dart';
 import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import '../../widgets/document_helper.dart';
 import '../../widgets/workspace_switcher.dart';
 import 'provider_dashboard_screen.dart';
 import 'provider_listings_screen.dart';
@@ -129,6 +130,8 @@ class ProviderStatusScreen extends StatefulWidget {
 
 class _ProviderStatusScreenState extends State<ProviderStatusScreen> {
   bool _refreshing = false;
+  bool _uploadingKyc = false;
+  bool _viewingKyc = false;
 
   Future<void> _refresh() async {
     if (_refreshing) return;
@@ -147,12 +150,52 @@ class _ProviderStatusScreenState extends State<ProviderStatusScreen> {
     }
   }
 
+  Future<void> _uploadKyc() async {
+    if (_uploadingKyc) return;
+    final picked = await pickDocumentFile(context);
+    if (picked == null || !mounted) return;
+    setState(() => _uploadingKyc = true);
+    try {
+      await MarketplaceScope.of(context).uploadMyKyc(
+        bytes: picked.bytes,
+        fileName: picked.fileName,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('KYC document uploaded.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _uploadingKyc = false);
+    }
+  }
+
+  Future<void> _viewKyc(ProviderProfile profile) async {
+    if (_viewingKyc) return;
+    setState(() => _viewingKyc = true);
+    try {
+      final link = await MarketplaceScope.of(context).getProviderKycLink(profile.id);
+      if (!mounted) return;
+      await openSignedDocument(context, link, title: 'KYC Document');
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _viewingKyc = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = MarketplaceScope.of(context);
     final p = c.providerProfile;
     final status = c.verificationStatus;
     final pending = status == VerificationStatus.pending;
+    final hasKyc = p?.hasKycDocument == true;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -169,6 +212,55 @@ class _ProviderStatusScreenState extends State<ProviderStatusScreen> {
             ),
           ),
         ),
+        if (p != null) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('License / KYC Document', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(
+                    hasKyc
+                        ? (p.kycFileName?.isNotEmpty == true ? p.kycFileName! : 'KYC document uploaded')
+                        : 'No KYC document uploaded yet.',
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _uploadingKyc ? null : _uploadKyc,
+                        icon: _uploadingKyc
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.upload_file_rounded, size: 18),
+                        label: Text(
+                          _uploadingKyc
+                              ? 'Uploading...'
+                              : (hasKyc
+                                  ? 'Replace KYC Document'
+                                  : 'Upload License / KYC Document (Image or PDF)'),
+                        ),
+                      ),
+                      if (hasKyc)
+                        TextButton.icon(
+                          onPressed: _viewingKyc ? null : () => _viewKyc(p),
+                          icon: _viewingKyc
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.visibility_outlined, size: 18),
+                          label: const Text('View KYC'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: _refreshing ? null : _refresh,
