@@ -26,22 +26,24 @@ void main() {
   }
 
   testWidgets(
-    'History tab sits between Reports and Profile and opens unified history',
+    'History sits between My Orders and My Profile in the drawer and opens unified history',
     (tester) async {
       await pumpShell(tester);
 
-      Finder navText(String label) => find.descendant(
-        of: find.byType(AppBottomNav),
+      await tester.tap(find.byTooltip('Open menu'));
+      await tester.pumpAndSettle();
+
+      Finder drawerText(String label) => find.descendant(
+        of: find.byType(Drawer),
         matching: find.text(label),
       );
-
-      final reports = tester.getCenter(navText('Reports')).dx;
-      final history = tester.getCenter(navText('History')).dx;
-      final profile = tester.getCenter(navText('Profile')).dx;
-      expect(history, greaterThan(reports));
+      final orders = tester.getCenter(drawerText('My Orders')).dy;
+      final history = tester.getCenter(drawerText('My History')).dy;
+      final profile = tester.getCenter(drawerText('My Profile')).dy;
+      expect(history, greaterThan(orders));
       expect(history, lessThan(profile));
 
-      await tester.tap(navText('History'));
+      await tester.tap(drawerText('My History'));
       await tester.pumpAndSettle();
 
       expect(find.text('My History'), findsOneWidget);
@@ -51,6 +53,12 @@ void main() {
       await tester.tap(find.widgetWithText(FilterPill, 'Orders'));
       await tester.pumpAndSettle();
       expect(find.text('No orders yet'), findsOneWidget);
+
+      Finder navText(String label) => find.descendant(
+        of: find.byType(AppBottomNav),
+        matching: find.text(label),
+      );
+      expect(navText('History'), findsNothing);
 
       await tester.tap(navText('Reports'));
       await tester.pumpAndSettle();
@@ -88,7 +96,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Open menu'));
     await tester.pumpAndSettle();
-    expect(find.text('My History'), findsNothing);
+    expect(find.text('My History'), findsOneWidget);
     await tester.tap(find.text('My Profile'));
     await tester.pumpAndSettle();
 

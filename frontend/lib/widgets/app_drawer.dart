@@ -77,6 +77,12 @@ class AppDrawer extends StatelessWidget {
                   },
                 ),
                 _DrawerItem(
+                  label: 'My History',
+                  icon: Icons.history_rounded,
+                  selected: selectedIndex == 3,
+                  onTap: () => onSelect(3),
+                ),
+                _DrawerItem(
                   label: 'My Profile',
                   icon: Icons.person_rounded,
                   selected: selectedIndex == 4,
