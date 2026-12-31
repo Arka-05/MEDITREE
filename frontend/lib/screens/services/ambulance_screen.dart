@@ -1,18 +1,18 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_data.dart';
-import '../../core/app_models.dart';
 import '../../core/app_state.dart';
 import '../../core/app_theme.dart';
+import '../../models/marketplace_models.dart';
+import '../../services/api_service.dart';
+import '../../state/marketplace_controller.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/gradient_button.dart';
 import 'ambulance_request_screen.dart';
-import 'ambulance_requests_screen.dart';
 
 enum AmbulanceBookingStage {
   idle,
@@ -20,6 +20,7 @@ enum AmbulanceBookingStage {
   accepted,
   onTheWay,
   arrived,
+  completed,
   cancelled,
 }
 
@@ -29,13 +30,15 @@ extension AmbulanceBookingStageInfo on AmbulanceBookingStage {
       case AmbulanceBookingStage.idle:
         return 'Ready';
       case AmbulanceBookingStage.requested:
-        return 'Finding Ambulance';
+        return 'Waiting for Driver';
       case AmbulanceBookingStage.accepted:
         return 'Request Accepted';
       case AmbulanceBookingStage.onTheWay:
         return 'On the Way';
       case AmbulanceBookingStage.arrived:
         return 'Arrived';
+      case AmbulanceBookingStage.completed:
+        return 'Completed';
       case AmbulanceBookingStage.cancelled:
         return 'Cancelled';
     }
@@ -46,45 +49,52 @@ extension AmbulanceBookingStageInfo on AmbulanceBookingStage {
       case AmbulanceBookingStage.idle:
         return 'READY';
       case AmbulanceBookingStage.requested:
-        return 'FINDING AMBULANCE';
+        return 'WAITING FOR DRIVER';
       case AmbulanceBookingStage.accepted:
         return 'REQUEST ACCEPTED';
       case AmbulanceBookingStage.onTheWay:
         return 'ON THE WAY';
       case AmbulanceBookingStage.arrived:
         return 'ARRIVED';
+      case AmbulanceBookingStage.completed:
+        return 'COMPLETED';
       case AmbulanceBookingStage.cancelled:
         return 'CANCELLED';
     }
   }
 }
 
-class _DriverInfo {
-  const _DriverInfo({
-    required this.name,
-    required this.initials,
-    required this.rating,
-    required this.registration,
-    required this.vehicle,
+class _ServiceInfo {
+  const _ServiceInfo({
+    required this.title,
+    required this.subtitle,
     required this.phone,
-    this.latitude,
-    this.longitude,
+    required this.vehicle,
+    required this.stationAddress,
+    this.stationLat,
+    this.stationLng,
   });
 
-  final String name;
-  final String initials;
-  final double rating;
-  final String registration;
-  final String vehicle;
+  final String title;
+  final String subtitle;
   final String phone;
-  final double? latitude;
-  final double? longitude;
+  final String vehicle;
+  final String stationAddress;
+  final double? stationLat;
+  final double? stationLng;
+
+  String get initials {
+    final parts = title.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'A';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first.substring(0, 1) + parts.last.substring(0, 1)).toUpperCase();
+  }
 }
 
 class AmbulanceScreen extends StatefulWidget {
-  const AmbulanceScreen({super.key, this.initialRequest});
+  const AmbulanceScreen({super.key, this.initialOrder});
 
-  final AmbulanceRequest? initialRequest;
+  final OrderItem? initialOrder;
 
   @override
   State<AmbulanceScreen> createState() => _AmbulanceScreenState();
@@ -97,16 +107,16 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
   Timer? _resetTimer;
 
   AmbulanceBookingStage _stage = AmbulanceBookingStage.idle;
-  _DriverInfo? _driver;
-  String? _activeRequestId;
-  AmbulanceRequest? _activeRequest;
+  OrderItem? _activeOrder;
+  ServiceListing? _selectedListing;
+  List<ServiceListing> _listings = const [];
   double? _userLat;
   double? _userLng;
-  int _etaMinutes = 8;
-  double _distanceKm = 1.8;
+  String _pickupAddress = '';
   bool _locating = false;
   bool _showCancelledBanner = false;
   bool _pollingInFlight = false;
+  bool _requesting = false;
 
   @override
   void initState() {
@@ -127,100 +137,151 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
   }
 
   Future<void> _load() async {
-    final initial = widget.initialRequest;
+    final initial = widget.initialOrder;
     if (initial != null) {
-      _syncFromRequest(initial);
-      _startPolling();
-      return;
+      _setOrder(initial, startPolling: _isTrackableStatus(initial.status));
     }
     try {
-      await AppScope.of(context).loadAmbulanceRequests();
-      if (!mounted) return;
-      _syncFromLatestRequest();
+      await _refreshMarketplace();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not refresh ambulance requests.')),
+        const SnackBar(content: Text('Could not refresh ambulance status.')),
       );
     }
   }
 
-  void _syncFromLatestRequest() {
-    if (_activeRequestId != null) return;
-    final requests = AppScope.of(context).ambulanceRequests;
-    if (requests.isEmpty) return;
-    for (final request in requests) {
-      if (request.status == AmbulanceRequestStatus.cancelled ||
-          request.status == AmbulanceRequestStatus.completed) {
-        continue;
-      }
-      _syncFromRequest(request);
-      _startPolling();
-      return;
+  Future<void> _refreshMarketplace() async {
+    final c = MarketplaceScope.of(context);
+    await c.loadMyOrders();
+    if (!mounted) return;
+    _syncFromOrders(c.myOrders);
+    if (_stage != AmbulanceBookingStage.idle &&
+        _stage != AmbulanceBookingStage.cancelled &&
+        _stage != AmbulanceBookingStage.completed &&
+        _selectedListing == null) {
+      await _ensureListingForOrder();
     }
   }
 
-  void _syncFromRequest(AmbulanceRequest request) {
-    final mapped = _mapBackendStatus(request.status);
-    if (mapped == null || !mounted) return;
-    final backendDriver = request.driver;
-    final latDiff = request.driverLat != null && request.latitude != null
-        ? (request.driverLat! - request.latitude!) * 111.0
-        : null;
-    final lngDiff = request.driverLng != null && request.longitude != null
-        ? (request.driverLng! - request.longitude!) *
-            111.0 *
-            math.cos(request.latitude! * math.pi / 180)
-        : null;
-    final distanceKm = latDiff != null && lngDiff != null
-        ? math.sqrt(latDiff * latDiff + lngDiff * lngDiff)
-        : null;
-    setState(() {
-      _activeRequestId = request.id;
-      _activeRequest = request;
-      _stage = mapped;
-      _etaMinutes = request.etaMinutes ?? 8;
-      _distanceKm = mapped == AmbulanceBookingStage.arrived
-          ? 0.0
-          : (distanceKm ?? _etaMinutes * 0.22);
-      _driver = backendDriver == null
-          ? null
-          : _DriverInfo(
-              name: backendDriver.name,
-              initials: backendDriver.initials.isEmpty
-                  ? _driverInitials(backendDriver.name)
-                  : backendDriver.initials,
-              rating: backendDriver.rating,
-              registration: backendDriver.vehicleNumber,
-              vehicle: backendDriver.vehicleType,
-              phone: backendDriver.phone,
-              latitude: request.driverLat,
-              longitude: request.driverLng,
-            );
-    });
+  void _syncFromOrders(List<OrderItem> orders) {
+    OrderItem? active;
+    for (final o in orders) {
+      if (o.type != 'ambulance') continue;
+      if (_activeOrder != null && o.id == _activeOrder!.id) {
+        active = o;
+        break;
+      }
+    }
+    active ??= _pickActiveAmbulanceOrder(orders);
+    if (!mounted || active == null) return;
+    _setOrder(active, startPolling: _isTrackableStatus(active.status));
   }
 
-  String _driverInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'D';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
-        .toUpperCase();
+  OrderItem? _pickActiveAmbulanceOrder(List<OrderItem> orders) {
+    for (final o in orders) {
+      if (o.type == 'ambulance' && _isTrackableStatus(o.status)) return o;
+    }
+    return null;
   }
 
-  AmbulanceBookingStage? _mapBackendStatus(AmbulanceRequestStatus status) {
+  bool _isTrackableStatus(String status) {
+    return status == 'pending' ||
+        status == 'accepted' ||
+        status == 'in_progress' ||
+        status == 'ready';
+  }
+
+  AmbulanceBookingStage _mapOrderStatus(String status) {
     switch (status) {
-      case AmbulanceRequestStatus.requested:
+      case 'pending':
         return AmbulanceBookingStage.requested;
-      case AmbulanceRequestStatus.accepted:
+      case 'accepted':
         return AmbulanceBookingStage.accepted;
-      case AmbulanceRequestStatus.onTheWay:
+      case 'in_progress':
         return AmbulanceBookingStage.onTheWay;
-      case AmbulanceRequestStatus.arrived:
-      case AmbulanceRequestStatus.completed:
+      case 'ready':
         return AmbulanceBookingStage.arrived;
-      case AmbulanceRequestStatus.cancelled:
-        return null;
+      case 'completed':
+        return AmbulanceBookingStage.completed;
+      case 'cancelled':
+      case 'rejected':
+        return AmbulanceBookingStage.cancelled;
+      default:
+        return AmbulanceBookingStage.requested;
+    }
+  }
+
+  void _setOrder(OrderItem order, {required bool startPolling}) {
+    final stage = _mapOrderStatus(order.status);
+    final pickup = _pickupFromNotes(order.notes);
+    final coords = _coordsFromText(order.notes);
+    setState(() {
+      _activeOrder = order;
+      _stage = stage;
+      _showCancelledBanner = stage == AmbulanceBookingStage.cancelled;
+      if (pickup.isNotEmpty) _pickupAddress = pickup;
+      if (_userLat == null && coords != null) {
+        _userLat = coords.$1;
+        _userLng = coords.$2;
+      }
+    });
+    if (startPolling && _isTrackableStatus(order.status)) {
+      _startPolling();
+    } else {
+      _stopPolling();
+    }
+    if (_selectedListing == null || _selectedListing!.id != order.serviceId) {
+      _ensureListingForOrder();
+    }
+  }
+
+  String _pickupFromNotes(String notes) {
+    const marker = 'Pickup:';
+    final i = notes.indexOf(marker);
+    if (i == -1) return '';
+    return notes.substring(i + marker.length).trim();
+  }
+
+  (double, double)? _coordsFromText(String text) {
+    final m = RegExp(r'(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)').firstMatch(text);
+    if (m == null) return null;
+    final lat = double.tryParse(m.group(1)!);
+    final lng = double.tryParse(m.group(2)!);
+    if (lat == null || lng == null) return null;
+    if (lat.abs() > 90 || lng.abs() > 180) return null;
+    return (lat, lng);
+  }
+
+  Future<void> _ensureListingForOrder() async {
+    final order = _activeOrder;
+    if (order == null) return;
+    final c = MarketplaceScope.of(context);
+    try {
+      if (c.marketplaceListings.isEmpty) {
+        await c.loadMarketplaceListings(type: 'ambulance_owner');
+        if (!mounted) return;
+      }
+      ServiceListing? match;
+      for (final l in c.marketplaceListings) {
+        if (l.id == order.serviceId) {
+          match = l;
+          break;
+        }
+      }
+      if (match == null) {
+        for (final l in c.listings) {
+          if (l.id == order.serviceId) {
+            match = l;
+            break;
+          }
+        }
+      }
+      if (mounted) {
+        setState(() => _selectedListing = match);
+      }
+    } catch (_) {
+      // best-effort; route fallback still works
     }
   }
 
@@ -267,102 +328,228 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
   }
 
   Future<void> _pollStatus() async {
-    final requestId = _activeRequestId;
-    if (requestId == null || !mounted || _pollingInFlight) return;
+    final orderId = _activeOrder?.id;
+    if (orderId == null || !mounted || _pollingInFlight) return;
     _pollingInFlight = true;
     try {
-      final request = await AppScope.of(context)
-          .getAmbulanceRequest(requestId, notifyOnError: false);
-      if (!mounted || _activeRequestId != requestId) return;
-      _syncFromRequest(request);
-      if (request.status == AmbulanceRequestStatus.cancelled ||
-          request.status == AmbulanceRequestStatus.completed) {
-        _stopPolling();
+      final c = MarketplaceScope.of(context);
+      await c.loadMyOrders();
+      if (!mounted) return;
+      OrderItem? updated;
+      for (final o in c.myOrders) {
+        if (o.id == orderId) {
+          updated = o;
+          break;
+        }
       }
+      if (updated == null) return;
+      _setOrder(updated, startPolling: _isTrackableStatus(updated.status));
+      if (!_isTrackableStatus(updated.status)) _stopPolling();
     } catch (_) {
+      // keep polling; transient network errors are expected
     } finally {
       _pollingInFlight = false;
     }
   }
 
+  Future<List<ServiceListing>> _fetchAmbulanceListings() async {
+    final c = MarketplaceScope.of(context);
+    await c.loadMarketplaceListings(type: 'ambulance_owner');
+    final list = c.marketplaceListings
+        .where((l) => l.active && l.providerType == ProviderType.ambulanceOwner)
+        .toList();
+    if (mounted) {
+      setState(() => _listings = list);
+    }
+    return list;
+  }
+
+  Future<ServiceListing?> _pickListing(List<ServiceListing> listings) async {
+    if (listings.isEmpty) return null;
+    if (listings.length == 1) return listings.first;
+    final chosen = await showModalBottomSheet<ServiceListing>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Select ambulance service',
+                  style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Verified ambulance providers.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 11.5),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: listings.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (ctx, i) {
+                      final l = listings[i];
+                      final addr = _stationAddressFromMeta(l.metadata);
+                      return ListTile(
+                        tileColor: AppColors.background,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: const BorderSide(color: AppColors.border),
+                        ),
+                        title: Text(
+                          l.title.isEmpty ? 'Ambulance service' : l.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        subtitle: Text(
+                          [
+                            if (l.price.isNotEmpty) l.price,
+                            if (addr.isNotEmpty) addr,
+                            if (l.description.isNotEmpty) l.description,
+                          ].join(' • '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(sheetContext).pop(l),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    return chosen ?? listings.first;
+  }
+
   Future<void> _requestAmbulance() async {
+    if (_requesting) return;
     _resetTimer?.cancel();
     _stopPolling();
     setState(() {
-      _stage = AmbulanceBookingStage.requested;
-      _driver = null;
-      _activeRequestId = null;
-      _activeRequest = null;
+      _requesting = true;
       _showCancelledBanner = false;
-      _etaMinutes = 8;
-      _distanceKm = 1.8;
     });
     await _ensureUserLocation();
     if (!mounted) return;
     final state = AppScope.of(context);
     final user = state.user;
-    final request = AmbulanceRequest(
-      id: '',
-      pickupAddress:
-          user.address.trim().isEmpty ? 'Current location' : user.address,
-      destinationAddress: 'Nearest emergency hospital',
-      patientName: user.name.trim().isEmpty ? 'Patient' : user.name,
-      phone: user.phone.trim().isEmpty ? '0000000000' : user.phone,
-      createdAt: DateTime.now(),
-      notes: 'Quick request from ambulance screen',
-      latitude: _userLat,
-      longitude: _userLng,
-    );
+    final pickupAddress =
+        user.address.trim().isEmpty ? 'Current location' : user.address.trim();
+    final pickupNote = (_userLat != null && _userLng != null)
+        ? '$pickupAddress (${_userLat!.toStringAsFixed(5)}, ${_userLng!.toStringAsFixed(5)})'
+        : pickupAddress;
+
     try {
-      final created = await state.requestAmbulance(request);
+      final listings = await _fetchAmbulanceListings();
       if (!mounted) return;
-      _syncFromRequest(created);
-      _startPolling();
+      if (listings.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No verified ambulance providers are available right now. Please try again shortly.',
+            ),
+          ),
+        );
+        return;
+      }
+      final selected = await _pickListing(_listings);
+      if (!mounted || selected == null) return;
+
+      final created = await MarketplaceScope.of(context).placeMarketplaceOrder(
+        type: 'ambulance',
+        providerId: selected.providerId,
+        serviceId: selected.id,
+        serviceTitle: selected.title.isEmpty ? 'Ambulance service' : selected.title,
+        patientName: user.name.trim().isEmpty ? 'Patient' : user.name.trim(),
+        patientPhone: user.phone.trim().isEmpty ? '0000000000' : user.phone.trim(),
+        amount: selected.price,
+        notes: 'Pickup: $pickupNote',
+      );
+      if (!mounted) return;
+      setState(() {
+        _selectedListing = selected;
+        _pickupAddress = pickupAddress;
+      });
+      _setOrder(created, startPolling: true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ambulance request sent to provider.')),
+      );
     } catch (error) {
       if (!mounted) return;
-      _resetToIdle();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.toString().replaceFirst('Exception: ', '')),
-        ),
-      );
+      final msg = error is ApiException
+          ? error.message
+          : error.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _requesting = false);
     }
   }
 
   Future<void> _cancelAmbulance() async {
-    final requestId = _activeRequestId;
+    final order = _activeOrder;
     _stopPolling();
-    if (requestId == null) {
+    if (order == null) {
       _resetToIdle();
       return;
     }
     try {
-      await AppScope.of(context).cancelAmbulanceRequest(requestId);
+      final updated = await MarketplaceScope.of(context).cancelMyOrder(order.id);
+      if (!mounted) return;
+      _setOrder(updated, startPolling: false);
+      setState(() {
+        _showCancelledBanner = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Booking cancelled')),
+      );
+      _resetTimer?.cancel();
+      _resetTimer = Timer(const Duration(seconds: 2), () {
+        if (!mounted) return;
+        _resetToIdle();
+      });
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.toString().replaceFirst('Exception: ', '')),
-        ),
-      );
-      return;
+      final msg = error is ApiException
+          ? error.message
+          : error.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      if (_activeOrder != null && _isTrackableStatus(_activeOrder!.status)) {
+        _startPolling();
+      }
     }
-    if (!mounted) return;
-    setState(() {
-      _stage = AmbulanceBookingStage.cancelled;
-      _showCancelledBanner = true;
-      _driver = null;
-      _activeRequestId = null;
-      _activeRequest = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Booking cancelled')),
-    );
-    _resetTimer?.cancel();
-    _resetTimer = Timer(const Duration(seconds: 2), () {
-      if (!mounted) return;
-      _resetToIdle();
-    });
   }
 
   void _resetToIdle() {
@@ -371,41 +558,11 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
     if (!mounted) return;
     setState(() {
       _stage = AmbulanceBookingStage.idle;
-      _driver = null;
-      _activeRequestId = null;
-      _activeRequest = null;
+      _activeOrder = null;
+      _selectedListing = null;
       _showCancelledBanner = false;
-      _etaMinutes = 8;
-      _distanceKm = 1.8;
+      _pickupAddress = '';
     });
-  }
-
-  Future<void> _advanceStatus() async {
-    final requestId = _activeRequestId;
-    if (requestId == null) return;
-    final nextStatus = switch (_stage) {
-      AmbulanceBookingStage.accepted => 'on_the_way',
-      AmbulanceBookingStage.onTheWay => 'arrived',
-      AmbulanceBookingStage.arrived => 'completed',
-      _ => null,
-    };
-    if (nextStatus == null) return;
-    try {
-      final updated = await AppScope.of(context).updateAmbulanceStatus(
-        requestId,
-        nextStatus,
-      );
-      if (!mounted) return;
-      _syncFromRequest(updated);
-      if (nextStatus == 'completed') _stopPolling();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.toString().replaceFirst('Exception: ', '')),
-        ),
-      );
-    }
   }
 
   void _openAdvancedRequest() {
@@ -413,9 +570,17 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
   }
 
   void _openRequestStatus() {
-    Navigator.of(context).push(premiumRoute(const AmbulanceRequestsScreen()));
+    Navigator.of(context).push(premiumRoute(const AmbulanceRequestScreen()));
   }
+
   Future<void> _callNumber(String number) async {
+    if (number.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Provider phone number is not available.')),
+      );
+      return;
+    }
     final uri = Uri(scheme: 'tel', path: number.replaceAll(' ', ''));
     try {
       final launched =
@@ -433,7 +598,8 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
     }
   }
 
-  Future<void> _openChat(_DriverInfo driver) async {
+  Future<void> _openChat(_ServiceInfo info) async {
+    final phone = info.phone;
     final controller = TextEditingController();
     await showModalBottomSheet<void>(
       context: context,
@@ -471,7 +637,7 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                     radius: 18,
                     backgroundColor: AppColors.softBlue,
                     child: Text(
-                      driver.initials,
+                      info.initials,
                       style: const TextStyle(
                         color: AppColors.royal,
                         fontWeight: FontWeight.w800,
@@ -485,7 +651,7 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Chat with ${driver.name.split(' ').first}',
+                          'Contact ${info.title.split(' ').first}',
                           style: const TextStyle(
                             color: AppColors.ink,
                             fontSize: 15,
@@ -493,7 +659,7 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                           ),
                         ),
                         const Text(
-                          'Quick messages to your driver',
+                          'Reach out to the ambulance provider',
                           style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 10.5,
@@ -506,24 +672,6 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                 ],
               ),
               const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Text(
-                  'Driver: I am on the way. Please keep your phone reachable.',
-                  style: TextStyle(
-                    color: AppColors.ink,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -584,8 +732,8 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                           SnackBar(
                             content: Text(
                               text.isEmpty
-                                  ? 'Chat opened. You can message ${driver.name.split(' ').first} here.'
-                                  : 'Message sent to ${driver.name.split(' ').first}: "$text"',
+                                  ? 'Message ready for ${info.title.split(' ').first}.'
+                                  : 'Message to ${info.title.split(' ').first}: "$text"',
                             ),
                           ),
                         );
@@ -606,9 +754,17 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: () async {
+                    if (phone.trim().isEmpty) {
+                      ScaffoldMessenger.of(sheetContext).showSnackBar(
+                        const SnackBar(
+                          content: Text('Provider phone number is not available.'),
+                        ),
+                      );
+                      return;
+                    }
                     final smsUri = Uri(
                       scheme: 'sms',
-                      path: driver.phone.replaceAll(' ', ''),
+                      path: phone.replaceAll(' ', ''),
                     );
                     try {
                       final launched = await launchUrl(smsUri);
@@ -641,12 +797,110 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
     controller.dispose();
   }
 
+  _ServiceInfo _serviceInfo() {
+    final listing = _selectedListing;
+    final order = _activeOrder;
+    final meta = listing?.metadata ?? const <String, dynamic>{};
+    final stationAddress = _stationAddressFromMeta(meta);
+    final coords = _stationCoordsFromMeta(meta);
+    final phone = _metaString(meta, const ['phone', 'contact', 'contactNumber', 'mobile']);
+    final vehicle = _metaString(meta, const ['vehicle', 'vehicleNumber', 'vehicleType', 'ambulanceNumber']);
+    final title = (order?.serviceTitle.isNotEmpty == true)
+        ? order!.serviceTitle
+        : (listing?.title.isNotEmpty == true ? listing!.title : 'Ambulance service');
+    final subtitle = [
+      if (vehicle.isNotEmpty) vehicle,
+      if (stationAddress.isNotEmpty) stationAddress,
+      if (listing?.description.isNotEmpty == true) listing!.description,
+    ].join(' • ');
+    return _ServiceInfo(
+      title: title,
+      subtitle: subtitle.isEmpty ? 'Verified ambulance provider' : subtitle,
+      phone: phone,
+      vehicle: vehicle,
+      stationAddress: stationAddress,
+      stationLat: coords?.$1,
+      stationLng: coords?.$2,
+    );
+  }
+
+  static String _metaString(Map<String, dynamic> meta, List<String> keys) {
+    for (final key in keys) {
+      final v = meta[key];
+      if (v == null) continue;
+      final s = v.toString().trim();
+      if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
+    }
+    return '';
+  }
+
+  static String _stationAddressFromMeta(Map<String, dynamic> meta) {
+    return _metaString(meta, const [
+      'stationAddress',
+      'address',
+      'providerAddress',
+      'location',
+      'baseAddress',
+      'pickupAddress',
+    ]);
+  }
+
+  static (double, double)? _stationCoordsFromMeta(Map<String, dynamic> meta) {
+    double? pick(List<String> keys) {
+      for (final k in keys) {
+        final v = meta[k];
+        if (v is num) return v.toDouble();
+        if (v is String) {
+          final p = double.tryParse(v.trim());
+          if (p != null) return p;
+        }
+      }
+      return null;
+    }
+    final lat = pick(const ['stationLat', 'lat', 'latitude', 'providerLat']);
+    final lng = pick(const ['stationLng', 'lng', 'lon', 'longitude', 'providerLng']);
+    if (lat == null || lng == null) return null;
+    if (lat.abs() > 90 || lng.abs() > 180) return null;
+    return (lat, lng);
+  }
+
+  String? _buildRouteUrl() {
+    final info = _serviceInfo();
+    final destLat = _userLat;
+    final destLng = _userLng;
+    final destAddr = _pickupAddress.trim();
+
+    String? destination;
+    if (destLat != null && destLng != null) {
+      destination = '${destLat.toStringAsFixed(6)},${destLng.toStringAsFixed(6)}';
+    } else if (destAddr.isNotEmpty) {
+      destination = destAddr;
+    }
+    if (destination == null) return null;
+
+    String? origin;
+    if (info.stationLat != null && info.stationLng != null) {
+      origin = '${info.stationLat!.toStringAsFixed(6)},${info.stationLng!.toStringAsFixed(6)}';
+    } else if (info.stationAddress.trim().isNotEmpty) {
+      origin = info.stationAddress.trim();
+    }
+
+    if (origin == null || origin.isEmpty) {
+      final q = Uri.encodeComponent(destination);
+      return 'https://www.google.com/maps/search/?api=1&query=$q';
+    }
+
+    final o = Uri.encodeComponent(origin);
+    final d = Uri.encodeComponent(destination);
+    return 'https://www.google.com/maps/dir/?api=1&origin=$o&destination=$d&travelmode=driving';
+  }
+
   Future<void> _openRoute() async {
-    final url = _activeRequest?.directionsUrl;
+    final url = _buildRouteUrl();
     if (url == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Route coordinates are not available yet.')),
+        const SnackBar(content: Text('Pickup location is not available yet.')),
       );
       return;
     }
@@ -730,16 +984,38 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
       ),
     );
   }
+  String _statusMessageFor(OrderItem? order) {
+    switch (_stage) {
+      case AmbulanceBookingStage.requested:
+        return 'Waiting for a verified ambulance provider to accept your request.';
+      case AmbulanceBookingStage.accepted:
+        return 'Provider accepted your request. Ambulance is getting ready.';
+      case AmbulanceBookingStage.onTheWay:
+        return 'Ambulance is on the way to your pickup location.';
+      case AmbulanceBookingStage.arrived:
+        return 'Ambulance has arrived at the pickup location.';
+      case AmbulanceBookingStage.completed:
+        return 'Ambulance trip completed.';
+      case AmbulanceBookingStage.cancelled:
+        return order?.status == 'rejected'
+            ? 'Request was rejected by provider. You can request another ambulance.'
+            : 'Booking was cancelled.';
+      case AmbulanceBookingStage.idle:
+        return 'Request an ambulance to see live status here.';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final requests = AppScope.of(context).ambulanceRequests;
-    final latestRequest = requests.isEmpty ? null : requests.first;
-    final showDriverCard = _stage == AmbulanceBookingStage.accepted ||
-        _stage == AmbulanceBookingStage.onTheWay ||
-        _stage == AmbulanceBookingStage.arrived;
+    final order = _activeOrder;
+    final showServiceCard = order != null &&
+        _stage != AmbulanceBookingStage.idle &&
+        _stage != AmbulanceBookingStage.cancelled;
     final isActiveRequest = _stage == AmbulanceBookingStage.requested ||
         _stage == AmbulanceBookingStage.accepted ||
-        _stage == AmbulanceBookingStage.onTheWay;
+        _stage == AmbulanceBookingStage.onTheWay ||
+        _stage == AmbulanceBookingStage.arrived;
+    final info = _serviceInfo();
 
     return Scaffold(
       body: SafeArea(
@@ -756,8 +1032,11 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                 children: [
                   _LiveMapCard(
                     pulse: _pulseController,
-                    latestRequest: _activeRequest ?? latestRequest,
                     stage: _stage,
+                    pickupAddress: _pickupAddress.isNotEmpty
+                        ? _pickupAddress
+                        : _pickupFromNotes(order?.notes ?? ''),
+                    statusMessage: _statusMessageFor(order),
                   ),
                   const SizedBox(height: 14),
                   if (_stage == AmbulanceBookingStage.requested)
@@ -765,37 +1044,22 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                   if (_showCancelledBanner &&
                       _stage == AmbulanceBookingStage.cancelled)
                     const _CancelledBanner(),
-                  if (showDriverCard && _driver != null) ...[
+                  if (showServiceCard) ...[
                     _DriverDetailsCard(
-                      driver: _driver!,
+                      info: info,
                       stage: _stage,
-                      etaMinutes: _etaMinutes,
-                      distanceKm: _distanceKm,
-                      onCall: () => _callNumber(_driver!.phone),
-                      onChat: () => _openChat(_driver!),
+                      order: order,
+                      onCall: info.phone.isEmpty ? null : () => _callNumber(info.phone),
+                      onChat: info.phone.isEmpty ? null : () => _openChat(info),
                       onViewRoute: _openRoute,
                     ),
-                    const SizedBox(height: 10),
-                    if (_activeRequestId != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _advanceStatus,
-                          icon: const Icon(Icons.bug_report_outlined, size: 16),
-                          label: const Text('Simulate next status'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.muted,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                          ),
-                        ),
-                      ),
                   ],
-                  const SizedBox(height: 6),
-                  if (_stage == AmbulanceBookingStage.arrived) ...[
+                  const SizedBox(height: 10),
+                  if (_stage == AmbulanceBookingStage.completed) ...[
                     GradientButton(
-                      label: 'Done / Request Again',
-                      icon: Icons.check_circle_outline_rounded,
-                      colors: const [Color(0xFF059669), Color(0xFF10B981)],
+                      label: 'Request ambulance again',
+                      icon: Icons.emergency_rounded,
+                      colors: const [Color(0xFFDC2626), Color(0xFFEF4444)],
                       onPressed: _resetToIdle,
                     ),
                   ] else if (isActiveRequest) ...[
@@ -807,26 +1071,24 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
                     ),
                   ] else ...[
                     GradientButton(
-                      label: _stage == AmbulanceBookingStage.cancelled
-                          ? 'Request ambulance now'
-                          : 'Request ambulance now',
+                      label: _requesting ? 'Requesting...' : 'Request ambulance now',
                       icon: Icons.emergency_rounded,
                       colors: const [Color(0xFFDC2626), Color(0xFFEF4444)],
-                      onPressed: _requestAmbulance,
+                      onPressed: _requesting ? () {} : _requestAmbulance,
                     ),
                   ],
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 48,
                     child: OutlinedButton.icon(
-                      onPressed: latestRequest == null && _stage == AmbulanceBookingStage.idle
+                      onPressed: order == null && _stage == AmbulanceBookingStage.idle
                           ? null
                           : _openRequestStatus,
                       icon: const Icon(Icons.local_shipping_outlined, size: 18),
                       label: Text(
-                        latestRequest == null && _stage == AmbulanceBookingStage.idle
+                        order == null && _stage == AmbulanceBookingStage.idle
                             ? 'No active ambulance request'
-                            : 'Track request • ${_stage == AmbulanceBookingStage.idle ? (latestRequest?.status.label ?? 'Requested') : _stage.label}',
+                            : 'Track status • ${_stage.label}',
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.royal,
@@ -1007,31 +1269,35 @@ class _CancelledBanner extends StatelessWidget {
 
 class _DriverDetailsCard extends StatelessWidget {
   const _DriverDetailsCard({
-    required this.driver,
+    required this.info,
     required this.stage,
-    required this.etaMinutes,
-    required this.distanceKm,
-    required this.onCall,
-    required this.onChat,
+    required this.order,
     required this.onViewRoute,
+    this.onCall,
+    this.onChat,
   });
 
-  final _DriverInfo driver;
+  final _ServiceInfo info;
   final AmbulanceBookingStage stage;
-  final int etaMinutes;
-  final double distanceKm;
-  final VoidCallback onCall;
-  final VoidCallback onChat;
+  final OrderItem order;
   final VoidCallback onViewRoute;
+  final VoidCallback? onCall;
+  final VoidCallback? onChat;
 
   @override
   Widget build(BuildContext context) {
-    final etaText = stage == AmbulanceBookingStage.arrived
-        ? 'Driver has arrived'
-        : 'Arriving in ~ $etaMinutes min';
-    final distanceText = stage == AmbulanceBookingStage.arrived
-        ? 'At your location'
-        : '${distanceKm.toStringAsFixed(1)} km away';
+    final statusText = switch (stage) {
+      AmbulanceBookingStage.requested => 'Waiting for provider to accept',
+      AmbulanceBookingStage.accepted => 'Provider accepted your request',
+      AmbulanceBookingStage.onTheWay => 'Ambulance is on the way',
+      AmbulanceBookingStage.arrived => 'Ambulance has arrived',
+      AmbulanceBookingStage.completed => 'Trip completed',
+      AmbulanceBookingStage.cancelled => 'Request cancelled',
+      AmbulanceBookingStage.idle => 'Ready',
+    };
+    final detailText = info.stationAddress.isNotEmpty
+        ? info.stationAddress
+        : (info.subtitle.isNotEmpty ? info.subtitle : 'Live status from provider');
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1060,7 +1326,7 @@ class _DriverDetailsCard extends StatelessWidget {
                     radius: 28,
                     backgroundColor: const Color(0xFFE2E8F0),
                     child: Text(
-                      driver.initials,
+                      info.initials,
                       style: const TextStyle(
                         color: AppColors.ink,
                         fontSize: 18,
@@ -1087,18 +1353,18 @@ class _DriverDetailsCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.star_rounded,
-                            color: Color(0xFFF59E0B),
+                          Icon(
+                            Icons.verified_rounded,
+                            color: Color(0xFF16A34A),
                             size: 12,
                           ),
-                          const SizedBox(width: 2),
+                          SizedBox(width: 2),
                           Text(
-                            driver.rating.toStringAsFixed(1),
-                            style: const TextStyle(
+                            'LIVE',
+                            style: TextStyle(
                               color: AppColors.ink,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w800,
@@ -1116,7 +1382,7 @@ class _DriverDetailsCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      driver.name,
+                      info.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1138,7 +1404,7 @@ class _DriverDetailsCard extends StatelessWidget {
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Text(
-                        driver.registration,
+                        info.vehicle.isNotEmpty ? info.vehicle : (order.amount.isNotEmpty ? 'Fare: ${order.amount}' : 'Ambulance'),
                         style: const TextStyle(
                           color: AppColors.ink,
                           fontSize: 10.5,
@@ -1149,7 +1415,7 @@ class _DriverDetailsCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      driver.vehicle,
+                      info.subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1168,17 +1434,17 @@ class _DriverDetailsCard extends StatelessWidget {
                   _CircleAction(
                     icon: Icons.call_rounded,
                     label: 'Call',
-                    color: const Color(0xFF16A34A),
-                    bg: const Color(0xFFECFDF5),
-                    onTap: onCall,
+                    color: onCall == null ? AppColors.subtle : const Color(0xFF16A34A),
+                    bg: onCall == null ? AppColors.background : const Color(0xFFECFDF5),
+                    onTap: onCall ?? () {},
                   ),
                   const SizedBox(width: 10),
                   _CircleAction(
                     icon: Icons.chat_bubble_rounded,
                     label: 'Chat',
-                    color: AppColors.royal,
-                    bg: AppColors.softBlue,
-                    onTap: onChat,
+                    color: onChat == null ? AppColors.subtle : AppColors.royal,
+                    bg: onChat == null ? AppColors.background : AppColors.softBlue,
+                    onTap: onChat ?? () {},
                   ),
                 ],
               ),
@@ -1213,7 +1479,7 @@ class _DriverDetailsCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        etaText,
+                        statusText,
                         style: const TextStyle(
                           color: AppColors.ink,
                           fontSize: 12.5,
@@ -1222,7 +1488,9 @@ class _DriverDetailsCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        distanceText,
+                        detailText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.muted,
                           fontSize: 10.5,
@@ -1330,12 +1598,13 @@ class _BookingStepper extends StatelessWidget {
       case AmbulanceBookingStage.onTheWay:
         return 1;
       case AmbulanceBookingStage.arrived:
+      case AmbulanceBookingStage.completed:
         return 2;
     }
   }
 
   bool _isCompleted(int index) {
-    if (stage == AmbulanceBookingStage.arrived) return true;
+    if (stage == AmbulanceBookingStage.arrived || stage == AmbulanceBookingStage.completed) return true;
     if (stage == AmbulanceBookingStage.onTheWay) return index == 0;
     return false;
   }
@@ -1602,50 +1871,34 @@ class _LiveDot extends StatelessWidget {
 class _LiveMapCard extends StatelessWidget {
   const _LiveMapCard({
     required this.pulse,
-    required this.latestRequest,
     required this.stage,
+    required this.pickupAddress,
+    required this.statusMessage,
   });
 
   final AnimationController pulse;
-  final AmbulanceRequest? latestRequest;
   final AmbulanceBookingStage stage;
+  final String pickupAddress;
+  final String statusMessage;
 
   @override
   Widget build(BuildContext context) {
-    final request = latestRequest;
-    final statusLabel = stage == AmbulanceBookingStage.idle
-        ? (request?.status.label ?? 'No active request')
-        : stage.label;
-    final statusPill = stage == AmbulanceBookingStage.idle
-        ? (request == null ? 'READY' : request.status.label.toUpperCase())
-        : stage.statusPill;
+    final statusLabel = stage.label;
+    final statusPill = stage.statusPill;
     final statusColor = switch (stage) {
       AmbulanceBookingStage.requested => const Color(0xFFF59E0B),
       AmbulanceBookingStage.accepted => AppColors.royal,
       AmbulanceBookingStage.onTheWay => AppColors.royal,
       AmbulanceBookingStage.arrived => AppColors.emerald,
+      AmbulanceBookingStage.completed => AppColors.emerald,
       AmbulanceBookingStage.cancelled => AppColors.muted,
-      AmbulanceBookingStage.idle =>
-        request == null ? AppColors.royal : AppColors.danger,
+      AmbulanceBookingStage.idle => AppColors.royal,
     };
-    final subtitle = stage == AmbulanceBookingStage.idle
-        ? (request == null
-            ? 'Request an ambulance to see live status here.'
-            : '${request.status.label} • ${request.pickupAddress}')
-        : (request?.statusMessage?.trim().isNotEmpty == true
-            ? request!.statusMessage!
-            : switch (stage) {
-                AmbulanceBookingStage.requested =>
-                  'Searching for the nearest available ambulance.',
-                AmbulanceBookingStage.accepted =>
-                  '${request?.pickupAddress ?? 'Pickup confirmed'} • Driver assigned',
-                AmbulanceBookingStage.onTheWay =>
-                  '${request?.pickupAddress ?? 'Driver en route'} • Live tracking active',
-                AmbulanceBookingStage.arrived =>
-                  'Driver has reached your location. Please be ready.',
-                AmbulanceBookingStage.cancelled => 'Booking was cancelled.',
-                AmbulanceBookingStage.idle => '',
-              });
+    final subtitle = statusMessage.isNotEmpty
+        ? statusMessage
+        : (pickupAddress.isNotEmpty
+            ? pickupAddress
+            : 'Request an ambulance to see live status here.');
 
     return Container(
       height: 196,

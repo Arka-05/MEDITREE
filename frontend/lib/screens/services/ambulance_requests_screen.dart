@@ -318,7 +318,7 @@ class _AmbulanceRequestsScreenState extends State<AmbulanceRequestsScreen> {
                                             icon: const Icon(
                                                 Icons.near_me_outlined,
                                                 size: 15),
-                                            label: const Text('View Route'),
+                                            label: const Text('View pickup on map'),
                                           ),
                                       ],
                                     ),

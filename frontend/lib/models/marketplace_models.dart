@@ -395,6 +395,7 @@ class OrderItem {
     required this.providerId,
     required this.status,
     required this.createdAt,
+    this.serviceId = '',
     this.serviceTitle = '',
     this.amount = '',
     this.notes = '',
@@ -413,6 +414,7 @@ class OrderItem {
   final String providerId;
   final String status;
   final DateTime createdAt;
+  final String serviceId;
   final String serviceTitle;
   final String amount;
   final String notes;
@@ -440,6 +442,7 @@ class OrderItem {
       providerId: providerId,
       status: status ?? this.status,
       createdAt: createdAt,
+      serviceId: serviceId,
       serviceTitle: serviceTitle,
       amount: amount,
       notes: notes,
@@ -460,6 +463,7 @@ class OrderItem {
         'providerId': providerId,
         'status': status,
         'createdAt': createdAt.toIso8601String(),
+        'serviceId': serviceId,
         'serviceTitle': serviceTitle,
         'amount': amount,
         'notes': notes,
@@ -480,6 +484,7 @@ class OrderItem {
       providerId: _asString(json['providerId']),
       status: _asString(json['status']),
       createdAt: _asDateTime(json['createdAt']),
+      serviceId: _asString(json['serviceId']),
       serviceTitle: _asString(json['serviceTitle']),
       amount: _asString(json['amount']),
       notes: _asString(json['notes']),

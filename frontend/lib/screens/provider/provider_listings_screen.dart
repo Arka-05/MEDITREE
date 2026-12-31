@@ -82,6 +82,21 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
   late final TextEditingController _title = TextEditingController(text: widget.existing?.title ?? '');
   late final TextEditingController _desc = TextEditingController(text: widget.existing?.description ?? '');
   late final TextEditingController _price = TextEditingController(text: widget.existing?.price ?? '');
+  late final TextEditingController _stationAddress = TextEditingController(
+    text: (widget.existing?.metadata['stationAddress'] ?? widget.existing?.metadata['address'] ?? '').toString(),
+  );
+  late final TextEditingController _contactPhone = TextEditingController(
+    text: (widget.existing?.metadata['phone'] ?? '').toString(),
+  );
+  late final TextEditingController _vehicle = TextEditingController(
+    text: (widget.existing?.metadata['vehicle'] ?? widget.existing?.metadata['vehicleNumber'] ?? '').toString(),
+  );
+  late final TextEditingController _stationLat = TextEditingController(
+    text: (widget.existing?.metadata['stationLat'] ?? widget.existing?.metadata['lat'] ?? '').toString(),
+  );
+  late final TextEditingController _stationLng = TextEditingController(
+    text: (widget.existing?.metadata['stationLng'] ?? widget.existing?.metadata['lng'] ?? '').toString(),
+  );
   late ProviderType _selectedType = widget.existing?.providerType ?? widget.profile?.providerType ?? ProviderType.doctor;
   bool _active = true;
   bool _saving = false;
@@ -97,7 +112,38 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
     _title.dispose();
     _desc.dispose();
     _price.dispose();
+    _stationAddress.dispose();
+    _contactPhone.dispose();
+    _vehicle.dispose();
+    _stationLat.dispose();
+    _stationLng.dispose();
     super.dispose();
+  }
+
+  Map<String, dynamic> _metadata() {
+    final base = Map<String, dynamic>.from(widget.existing?.metadata ?? const {});
+    if (_selectedType != ProviderType.ambulanceOwner) return base;
+    void put(String key, String value) {
+      final v = value.trim();
+      if (v.isEmpty) {
+        base.remove(key);
+      } else {
+        base[key] = v;
+      }
+    }
+    put('stationAddress', _stationAddress.text);
+    put('phone', _contactPhone.text);
+    put('vehicle', _vehicle.text);
+    final lat = double.tryParse(_stationLat.text.trim());
+    final lng = double.tryParse(_stationLng.text.trim());
+    if (lat != null && lng != null) {
+      base['stationLat'] = lat;
+      base['stationLng'] = lng;
+    } else {
+      base.remove('stationLat');
+      base.remove('stationLng');
+    }
+    return base;
   }
 
   @override
@@ -121,6 +167,19 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
           TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title')),
           TextField(controller: _desc, decoration: const InputDecoration(labelText: 'Description')),
           TextField(controller: _price, decoration: const InputDecoration(labelText: 'Price')),
+          if (_selectedType == ProviderType.ambulanceOwner) ...[
+            const SizedBox(height: 8),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Ambulance station details (for real route)',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            ),
+            TextField(controller: _stationAddress, decoration: const InputDecoration(labelText: 'Station address (origin)')),
+            TextField(controller: _contactPhone, decoration: const InputDecoration(labelText: 'Provider phone')),
+            TextField(controller: _vehicle, decoration: const InputDecoration(labelText: 'Vehicle / registration')),
+            TextField(controller: _stationLat, decoration: const InputDecoration(labelText: 'Station latitude (optional)'), keyboardType: TextInputType.number),
+            TextField(controller: _stationLng, decoration: const InputDecoration(labelText: 'Station longitude (optional)'), keyboardType: TextInputType.number),
+          ],
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Active'), value: _active, onChanged: (v) => setState(() => _active = v)),
         ]),
       ),
@@ -136,6 +195,7 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
                 description: _desc.text.trim(),
                 price: _price.text.trim(),
                 active: _active,
+                metadata: _metadata(),
               );
             } else {
               await c.patchListing(widget.existing!.id, {
@@ -143,6 +203,7 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
                 'description': _desc.text.trim(),
                 'price': _price.text.trim(),
                 'active': _active,
+                'metadata': _metadata(),
               });
             }
             if (!context.mounted) return;

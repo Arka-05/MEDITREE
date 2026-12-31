@@ -226,7 +226,7 @@ class _AmbulanceRequestScreenState extends State<AmbulanceRequestScreen> {
               Navigator.pop(dialogContext);
               Navigator.pop(context);
               Navigator.of(context).push(
-                premiumRoute(AmbulanceScreen(initialRequest: created)),
+                premiumRoute(const AmbulanceScreen()),
               );
             },
             style: FilledButton.styleFrom(backgroundColor: AppColors.danger),

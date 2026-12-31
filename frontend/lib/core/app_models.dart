@@ -287,15 +287,12 @@ class AmbulanceRequest {
   final String? statusMessage;
 
   String? get directionsUrl {
-    if (driverLat == null ||
-        driverLng == null ||
-        latitude == null ||
-        longitude == null) {
+    if (latitude == null || longitude == null) {
       return null;
     }
-    return 'https://www.google.com/maps/dir/'
-        '?api=1&origin=$driverLat,$driverLng'
-        '&destination=$latitude,$longitude';
+    // Legacy ambulance requests don't carry a real provider station address.
+    // Focus on the patient's real pickup location instead of faking an origin.
+    return 'https://www.google.com/maps/search/?api=1&query=$latitude,$longitude';
   }
 
   AmbulanceRequest copyWith({

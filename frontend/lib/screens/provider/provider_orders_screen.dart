@@ -30,6 +30,30 @@ class _ProviderOrdersScreenState extends State<ProviderOrdersScreen> {
     }
   }
 
+  String _statusLabel(String status, {bool ambulance = false}) {
+    if (ambulance) {
+      switch (status.toLowerCase()) {
+        case 'pending': return 'Waiting for Driver';
+        case 'accepted': return 'Request Accepted';
+        case 'in_progress': return 'On the Way';
+        case 'ready': return 'Arrived';
+        case 'completed': return 'Completed';
+        case 'cancelled': return 'Cancelled';
+        case 'rejected': return 'Rejected';
+      }
+    }
+    switch (status.toLowerCase()) {
+      case 'pending': return 'Pending';
+      case 'accepted': return 'Accepted';
+      case 'in_progress': return 'In Progress';
+      case 'ready': return 'Ready';
+      case 'completed': return 'Completed';
+      case 'cancelled': return 'Cancelled';
+      case 'rejected': return 'Rejected';
+      default: return status;
+    }
+  }
+
   Future<void> _updateStatus(String orderId, String status) async {
     final notesController = TextEditingController();
     final ok = await showDialog<bool>(
@@ -141,14 +165,24 @@ class _ProviderOrdersScreenState extends State<ProviderOrdersScreen> {
                         ),
                         PopupMenuButton<String>(
                           onSelected: (v) => _updateStatus(order.id, v),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'accepted', child: Text('Accept')),
-                            PopupMenuItem(value: 'in_progress', child: Text('In progress')),
-                            PopupMenuItem(value: 'ready', child: Text('Ready')),
-                            PopupMenuItem(value: 'completed', child: Text('Complete')),
-                            PopupMenuItem(value: 'rejected', child: Text('Reject')),
-                            PopupMenuItem(value: 'cancelled', child: Text('Cancel')),
-                          ],
+                          itemBuilder: (_) {
+                            final isAmbulance = order.type == 'ambulance';
+                            final items = <String>[
+                              'accepted',
+                              'in_progress',
+                              'ready',
+                              'completed',
+                              'rejected',
+                              'cancelled',
+                            ];
+                            return [
+                              for (final v in items)
+                                PopupMenuItem(
+                                  value: v,
+                                  child: Text(_statusLabel(v, ambulance: isAmbulance)),
+                                ),
+                            ];
+                          },
                         ),
                       ],
                     ),
