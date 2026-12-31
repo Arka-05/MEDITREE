@@ -8,6 +8,7 @@ import '../core/auth_preferences.dart';
 import '../state/marketplace_controller.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/gradient_button.dart';
+import '../widgets/profile_avatar.dart';
 import '../widgets/workspace_switcher.dart';
 import 'edit_profile_screen.dart';
 import 'login_screen.dart';
@@ -187,6 +188,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final user = state.user;
+    final firebaseUser = _safeCurrentUser();
+    final marketplaceUid = MarketplaceScope.maybeOf(context)?.me?.uid;
+    final avatarStorageKey = _avatarStorageKey(
+      uid: (firebaseUser?.uid.trim().isNotEmpty == true)
+          ? firebaseUser!.uid.trim()
+          : marketplaceUid,
+      email: user.email,
+    );
+    final avatarNetworkUrl = firebaseUser?.photoURL;
     final totalAppointments = state.appointments.length;
     final totalReports = state.reports.length;
 
@@ -231,7 +241,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
               const SizedBox(height: 18),
-              _ProfileHero(user: user, onEdit: () => _openEdit(context)),
+              _ProfileHero(
+                user: user,
+                avatarStorageKey: avatarStorageKey,
+                avatarNetworkUrl: avatarNetworkUrl,
+                onEdit: () => _openEdit(context),
+              ),
               const SizedBox(height: 18),
               Row(
                 children: [
@@ -580,10 +595,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
+User? _safeCurrentUser() {
+  try {
+    return FirebaseAuth.instance.currentUser;
+  } catch (_) {
+    return null;
+  }
+}
+
+String _avatarStorageKey({String? uid, required String email}) {
+  final trimmedUid = uid?.trim() ?? '';
+  if (trimmedUid.isNotEmpty) return 'meditree_avatar_$trimmedUid';
+  final normalizedEmail = email.trim().toLowerCase();
+  if (normalizedEmail.isNotEmpty) return 'meditree_avatar_$normalizedEmail';
+  return 'meditree_avatar_guest';
+}
+
 class _ProfileHero extends StatelessWidget {
-  const _ProfileHero({required this.user, required this.onEdit});
+  const _ProfileHero({
+    required this.user,
+    required this.avatarStorageKey,
+    this.avatarNetworkUrl,
+    required this.onEdit,
+  });
 
   final UserProfile user;
+  final String avatarStorageKey;
+  final String? avatarNetworkUrl;
   final VoidCallback onEdit;
 
   @override
@@ -623,27 +661,10 @@ class _ProfileHero extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: CircleAvatar(
-                      radius: 31,
-                      backgroundColor: Colors.white,
-                      child: Text(
-                        user.initials,
-                        style: const TextStyle(
-                          color: AppColors.royal,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                  ProfileAvatar(
+                    storageKey: avatarStorageKey,
+                    initials: user.initials,
+                    networkImageUrl: avatarNetworkUrl,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
