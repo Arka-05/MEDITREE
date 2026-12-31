@@ -1,8 +1,10 @@
+import io
 import os
+import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Union
-from fastapi import APIRouter, Depends, HTTPException, Header, Query
+from typing import Any, Dict, Optional, Tuple, Union
+from fastapi import APIRouter, Depends, File, HTTPException, Header, Query, UploadFile
 from pydantic import BaseModel, Field, AliasChoices
 
 DEMO = os.getenv("DEMO_MODE") == "1"
@@ -29,6 +31,22 @@ VALID_ORDER_STATUSES = {
     "completed",
     "cancelled",
     "rejected",
+}
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_CONTENT_TYPES = {
+    "image/jpeg": ("image", "jpg"),
+    "image/jpg": ("image", "jpg"),
+    "image/png": ("image", "png"),
+    "image/webp": ("image", "webp"),
+    "application/pdf": ("raw", "pdf"),
+}
+ALLOWED_EXTENSIONS = {
+    ".jpg": ("image", "jpg"),
+    ".jpeg": ("image", "jpg"),
+    ".png": ("image", "png"),
+    ".webp": ("image", "webp"),
+    ".pdf": ("raw", "pdf"),
 }
 
 router = APIRouter(prefix="/api", tags=["Marketplace"])
@@ -107,6 +125,162 @@ def _validate_provider_type(raw: str) -> str:
     return pt
 
 
+# Cloudinary Helpers 
+
+def _cloudinary_configured() -> bool:
+    if os.getenv("CLOUDINARY_URL"):
+        return True
+    return bool(
+        os.getenv("CLOUDINARY_CLOUD_NAME")
+        and os.getenv("CLOUDINARY_API_KEY")
+        and os.getenv("CLOUDINARY_API_SECRET")
+    )
+
+
+def _configure_cloudinary():
+    import cloudinary
+    if os.getenv("CLOUDINARY_URL"):
+        cloudinary.config(secure=True)
+    else:
+        cloudinary.config(
+            cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+            api_key=os.getenv("CLOUDINARY_API_KEY"),
+            api_secret=os.getenv("CLOUDINARY_API_SECRET"),
+            secure=True,
+        )
+
+
+def _detect_file_type(file: UploadFile) -> Tuple[str, str]:
+    ctype = (file.content_type or "").split(";")[0].strip().lower()
+    if ctype in ALLOWED_CONTENT_TYPES:
+        return ALLOWED_CONTENT_TYPES[ctype]
+    fname = (file.filename or "").lower()
+    for ext, info in ALLOWED_EXTENSIONS.items():
+        if fname.endswith(ext):
+            return info
+    raise HTTPException(400, "Unsupported file type. Allowed formats: JPG, PNG, WEBP, PDF.")
+
+
+async def _upload_private_file(file: UploadFile, folder: str, asset_name: str) -> dict:
+    resource_type, ext = _detect_file_type(file)
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(400, "Uploaded file is empty.")
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "File too large. Maximum allowed size is 10 MB.")
+
+    original_name = os.path.basename(file.filename or f"{asset_name}.{ext}")
+    timestamp = _now()
+
+    if DEMO:
+        public_id = f"{folder}/{asset_name}.{ext}" if resource_type == "raw" else f"{folder}/{asset_name}"
+        return {
+            "publicId": public_id,
+            "resourceType": resource_type,
+            "deliveryType": "authenticated",
+            "format": "" if resource_type == "raw" else ext,
+            "fileName": original_name,
+            "uploadedAt": timestamp,
+        }
+
+    if not _cloudinary_configured():
+        raise HTTPException(503, "File storage is not configured on the server (missing CLOUDINARY_URL).")
+
+    _configure_cloudinary()
+    import cloudinary.uploader
+
+    # Raw assets keep their file extension in public_id; image assets omit it
+    public_id = f"{folder}/{asset_name}.{ext}" if resource_type == "raw" else f"{folder}/{asset_name}"
+    stream = io.BytesIO(raw_bytes)
+    stream.name = original_name
+
+    try:
+        result = cloudinary.uploader.upload(
+            stream,
+            public_id=public_id,
+            resource_type=resource_type,
+            type="authenticated",
+            overwrite=True,
+            invalidate=True,
+        )
+    except Exception as exc:
+        raise HTTPException(502, f"Cloud upload failed: {str(exc)}")
+
+    actual_res_type = result.get("resource_type", resource_type)
+    return {
+        "publicId": result["public_id"],
+        "resourceType": actual_res_type,
+        "deliveryType": "authenticated",
+        "format": "" if actual_res_type == "raw" else (result.get("format") or ext),
+        "fileName": original_name,
+        "uploadedAt": timestamp,
+    }
+
+
+def _signed_download_url(meta: Optional[dict], expires_in: int = 3600, attachment: bool = False) -> Optional[str]:
+    if not meta or not meta.get("publicId"):
+        return None
+    if DEMO:
+        return f"https://demo.meditree.app/files/{meta['publicId']}"
+    if not _cloudinary_configured():
+        return None
+
+    _configure_cloudinary()
+    import cloudinary.utils
+
+    res_type = meta.get("resourceType", "image")
+    fmt = "" if res_type == "raw" else (meta.get("format") or "")
+    try:
+        return cloudinary.utils.private_download_url(
+            meta["publicId"],
+            fmt,
+            resource_type=res_type,
+            type=meta.get("deliveryType", "authenticated"),
+            expires_at=int(time.time()) + expires_in,
+            attachment=attachment,
+        )
+    except Exception:
+        return None
+
+
+def _serialize_profile(profile: Optional[dict]) -> Optional[dict]:
+    if not profile:
+        return None
+    doc = {**profile}
+    kyc_meta = doc.get("kycDocument")
+    if kyc_meta:
+        doc["kycDocumentUrl"] = _signed_download_url(kyc_meta) or doc.get("kycDocumentUrl")
+        doc["kycFileName"] = kyc_meta.get("fileName")
+        doc["hasKycDocument"] = True
+    else:
+        doc["hasKycDocument"] = bool(doc.get("kycDocumentUrl"))
+    return doc
+
+
+def _serialize_order(order: Optional[dict]) -> Optional[dict]:
+    if not order:
+        return None
+    doc = {**order}
+    rep_meta = doc.get("reportDocument")
+    if rep_meta:
+        doc["reportUrl"] = _signed_download_url(rep_meta)
+        doc["reportFileName"] = rep_meta.get("fileName")
+        doc["hasReport"] = True
+    else:
+        doc["reportUrl"] = doc.get("reportUrl")
+        doc["hasReport"] = bool(doc.get("reportUrl"))
+
+    rx_meta = doc.get("prescriptionDocument")
+    if rx_meta:
+        doc["prescriptionUrl"] = _signed_download_url(rx_meta)
+        doc["prescriptionFileName"] = rx_meta.get("fileName")
+        doc["hasPrescription"] = True
+    else:
+        doc["prescriptionUrl"] = doc.get("prescriptionUrl")
+        doc["hasPrescription"] = bool(doc.get("prescriptionUrl"))
+    return doc
+
+
 # 1. Auth & Role Dependencies 
 
 def require_auth(authorization: str = Header("")) -> dict:
@@ -171,7 +345,7 @@ def require_role(*allowed_roles: str):
     return checker
 
 
-# 2. Pydantic Input Models (Accept camelCase or snake_case)
+# 2. Pydantic Input Models (Accept camelCase or snake_case) 
 
 class ProviderProfileIn(BaseModel):
     providerType: str = Field(validation_alias=AliasChoices("providerType", "provider_type"))
@@ -255,7 +429,7 @@ def get_me(user: dict = Depends(require_auth)):
         if existing.get("role") != user_record["role"] or "createdAt" not in existing:
             _set_doc("users", uid, user_record, merge=True)
 
-    provider_profile = _get_doc("provider_profiles", uid)
+    provider_profile = _serialize_profile(_get_doc("provider_profiles", uid))
     return {
         **user_record,
         "providerStatus": provider_profile.get("status") if provider_profile else None,
@@ -263,7 +437,7 @@ def get_me(user: dict = Depends(require_auth)):
     }
 
 
-# 4. Provider Portal Endpoints 
+# 4. Provider Portal Endpoints
 
 @router.post("/providers/me", status_code=201)
 def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(require_auth)):
@@ -290,12 +464,14 @@ def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(requir
         "address": body.address.strip(),
         "licenseNumber": body.licenseNumber.strip(),
         "kycDocumentUrl": body.kycDocumentUrl or existing.get("kycDocumentUrl"),
+        "kycDocument": existing.get("kycDocument"),
         "status": "pending",  # Always reset to pending on new submission
         "submittedAt": _now(),
         "verifiedAt": None,
         "rejectionReason": None,
     }
-    return _set_doc("provider_profiles", uid, profile, merge=False)
+    saved = _set_doc("provider_profiles", uid, profile, merge=False)
+    return _serialize_profile(saved)
 
 
 @router.get("/providers/me")
@@ -303,7 +479,52 @@ def get_my_provider_profile(user: dict = Depends(require_auth)):
     profile = _get_doc("provider_profiles", user["uid"])
     if not profile:
         raise HTTPException(404, "No provider profile submitted yet")
-    return profile
+    return _serialize_profile(profile)
+
+
+@router.post("/providers/me/kyc", status_code=201)
+async def upload_provider_kyc(
+    file: UploadFile = File(...),
+    user: dict = Depends(require_auth),
+):
+    uid = user["uid"]
+    profile = _get_doc("provider_profiles", uid)
+    if not profile:
+        raise HTTPException(404, "Submit your provider onboarding profile before uploading KYC documents.")
+
+    doc_meta = await _upload_private_file(file, folder="meditree/kyc", asset_name=f"kyc_{uid}")
+    updated = _set_doc("provider_profiles", uid, {
+        **profile,
+        "kycDocument": doc_meta,
+    }, merge=False)
+    return _serialize_profile(updated)
+
+
+@router.get("/providers/{provider_id}/kyc")
+def get_provider_kyc_url(
+    provider_id: str,
+    download: bool = Query(False, description="Set true to force file download"),
+    user: dict = Depends(require_auth),
+):
+    if user["uid"] != provider_id and user["role"] != "admin":
+        raise HTTPException(403, "Only the owning provider or an admin can access KYC documents.")
+
+    profile = _get_doc("provider_profiles", provider_id)
+    if not profile or not profile.get("kycDocument"):
+        raise HTTPException(404, "No KYC document uploaded for this provider.")
+
+    meta = profile["kycDocument"]
+    url = _signed_download_url(meta, expires_in=900, attachment=download)
+    if not url:
+        raise HTTPException(503, "Unable to generate secure file link (check CLOUDINARY_URL).")
+    return {
+        "providerId": provider_id,
+        "fileName": meta.get("fileName"),
+        "resourceType": meta.get("resourceType"),
+        "uploadedAt": meta.get("uploadedAt"),
+        "url": url,
+        "expiresInSeconds": 900,
+    }
 
 
 @router.get("/providers/listings")
@@ -370,7 +591,7 @@ def update_provider_listing(
 @router.get("/providers/orders")
 def get_provider_orders(user: dict = Depends(require_role("provider", "admin"))):
     uid = user["uid"]
-    orders = [o for o in _list_docs("orders") if o.get("providerId") == uid]
+    orders = [_serialize_order(o) for o in _list_docs("orders") if o.get("providerId") == uid]
     return sorted(orders, key=lambda o: o.get("createdAt") or "", reverse=True)
 
 
@@ -401,10 +622,32 @@ def update_provider_order_status(
     if body.notes is not None:
         updated["notes"] = body.notes.strip()
 
-    return _set_doc("orders", order_id, updated, merge=False)
+    saved = _set_doc("orders", order_id, updated, merge=False)
+    return _serialize_order(saved)
 
 
-# 5. Patient Marketplace & Orders Endpoints 
+@router.post("/providers/orders/{order_id}/report", status_code=201)
+async def upload_order_report(
+    order_id: str,
+    file: UploadFile = File(...),
+    user: dict = Depends(require_role("provider", "admin")),
+):
+    order = _get_doc("orders", order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.get("providerId") != user["uid"] and user["role"] != "admin":
+        raise HTTPException(403, "You can only upload reports for orders assigned to you.")
+
+    doc_meta = await _upload_private_file(file, folder="meditree/reports", asset_name=f"report_{order_id}")
+    updated = _set_doc("orders", order_id, {
+        **order,
+        "reportDocument": doc_meta,
+        "updatedAt": _now(),
+    }, merge=False)
+    return _serialize_order(updated)
+
+
+# 5. Patient Marketplace & Orders Endpoints
 
 @router.get("/marketplace/listings")
 def browse_marketplace_listings(
@@ -466,13 +709,14 @@ def create_order(body: OrderCreate, user: dict = Depends(require_auth)):
         "createdAt": timestamp,
         "updatedAt": timestamp,
     }
-    return _set_doc("orders", order_id, order, merge=False)
+    saved = _set_doc("orders", order_id, order, merge=False)
+    return _serialize_order(saved)
 
 
 @router.get("/orders/me")
 def get_my_orders(user: dict = Depends(require_auth)):
     uid = user["uid"]
-    orders = [o for o in _list_docs("orders") if o.get("patientUid") == uid]
+    orders = [_serialize_order(o) for o in _list_docs("orders") if o.get("patientUid") == uid]
     return sorted(orders, key=lambda o: o.get("createdAt") or "", reverse=True)
 
 
@@ -484,21 +728,107 @@ def cancel_my_order(order_id: str, user: dict = Depends(require_auth)):
     if order.get("status") in ("completed", "cancelled"):
         raise HTTPException(400, f"Cannot cancel an order that is already {order.get('status')}")
 
-    return _set_doc("orders", order_id, {
+    saved = _set_doc("orders", order_id, {
         **order,
         "status": "cancelled",
         "updatedAt": _now(),
     }, merge=False)
+    return _serialize_order(saved)
 
 
-# 6. Admin Panel Endpoints 
+@router.post("/orders/{order_id}/prescription", status_code=201)
+async def upload_order_prescription(
+    order_id: str,
+    file: UploadFile = File(...),
+    user: dict = Depends(require_auth),
+):
+    order = _get_doc("orders", order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.get("patientUid") != user["uid"] and user["role"] != "admin":
+        raise HTTPException(403, "You can only attach prescriptions to your own orders.")
+
+    doc_meta = await _upload_private_file(file, folder="meditree/prescriptions", asset_name=f"rx_{order_id}")
+    updated = _set_doc("orders", order_id, {
+        **order,
+        "prescriptionDocument": doc_meta,
+        "updatedAt": _now(),
+    }, merge=False)
+    return _serialize_order(updated)
+
+
+@router.get("/orders/{order_id}/report")
+def get_order_report_url(
+    order_id: str,
+    download: bool = Query(False, description="Set true to force file download"),
+    user: dict = Depends(require_auth),
+):
+    order = _get_doc("orders", order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if (
+        user["uid"] not in (order.get("patientUid"), order.get("providerId"))
+        and user["role"] != "admin"
+    ):
+        raise HTTPException(403, "You are not authorized to view this report.")
+
+    meta = order.get("reportDocument")
+    if not meta:
+        raise HTTPException(404, "No lab report uploaded for this order yet.")
+
+    url = _signed_download_url(meta, expires_in=900, attachment=download)
+    if not url:
+        raise HTTPException(503, "Unable to generate secure file link (check CLOUDINARY_URL).")
+    return {
+        "orderId": order_id,
+        "fileName": meta.get("fileName"),
+        "resourceType": meta.get("resourceType"),
+        "uploadedAt": meta.get("uploadedAt"),
+        "url": url,
+        "expiresInSeconds": 900,
+    }
+
+
+@router.get("/orders/{order_id}/prescription")
+def get_order_prescription_url(
+    order_id: str,
+    download: bool = Query(False, description="Set true to force file download"),
+    user: dict = Depends(require_auth),
+):
+    order = _get_doc("orders", order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if (
+        user["uid"] not in (order.get("patientUid"), order.get("providerId"))
+        and user["role"] != "admin"
+    ):
+        raise HTTPException(403, "You are not authorized to view this prescription.")
+
+    meta = order.get("prescriptionDocument")
+    if not meta:
+        raise HTTPException(404, "No prescription uploaded for this order.")
+
+    url = _signed_download_url(meta, expires_in=900, attachment=download)
+    if not url:
+        raise HTTPException(503, "Unable to generate secure file link (check CLOUDINARY_URL).")
+    return {
+        "orderId": order_id,
+        "fileName": meta.get("fileName"),
+        "resourceType": meta.get("resourceType"),
+        "uploadedAt": meta.get("uploadedAt"),
+        "url": url,
+        "expiresInSeconds": 900,
+    }
+
+
+# --- 6. Admin Panel Endpoints ---
 
 @router.get("/admin/providers")
 def admin_list_providers(
     status: Optional[str] = Query(None, description="Filter by pending, verified, or rejected"),
     admin: dict = Depends(require_role("admin")),
 ):
-    profiles = _list_docs("provider_profiles")
+    profiles = [_serialize_profile(p) for p in _list_docs("provider_profiles")]
     if status:
         target = status.strip().lower()
         profiles = [p for p in profiles if (p.get("status") or "").lower() == target]
@@ -552,7 +882,7 @@ def admin_verify_provider(provider_id: str, admin: dict = Depends(require_role("
         target_id=provider_id,
         details=f"Verified {profile.get('displayName')} ({profile.get('providerType')})",
     )
-    return updated_profile
+    return _serialize_profile(updated_profile)
 
 
 @router.post("/admin/providers/{provider_id}/reject")
@@ -584,7 +914,7 @@ def admin_reject_provider(
         target_id=provider_id,
         details=f"Rejected {profile.get('displayName')}: {reason}",
     )
-    return updated_profile
+    return _serialize_profile(updated_profile)
 
 
 @router.get("/admin/users")
@@ -606,7 +936,10 @@ def admin_operations_summary(admin: dict = Depends(require_role("admin"))):
         orders_by_status[st] = orders_by_status.get(st, 0) + 1
 
     active_orders = [o for o in orders if o.get("status") in ("pending", "accepted", "in_progress", "ready")]
-    recent_orders = sorted(orders, key=lambda o: o.get("createdAt") or "", reverse=True)[:50]
+    recent_orders = [
+        _serialize_order(o)
+        for o in sorted(orders, key=lambda o: o.get("createdAt") or "", reverse=True)[:50]
+    ]
 
     return {
         "totalUsers": len(users),
