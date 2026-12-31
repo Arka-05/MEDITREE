@@ -39,7 +39,8 @@ class _AiSupportButtonState extends State<AiSupportButton>
 
   @override
   Widget build(BuildContext context) {
-    final double buttonSize = MediaQuery.sizeOf(context).width < 360 ? 86 : 96;
+    // Keep the logo small on screen while keeping the "24x7 AI Support" text readable.
+    final double buttonSize = MediaQuery.sizeOf(context).width < 360 ? 72 : 80;
 
     return AnimatedBuilder(
       animation: _controller,
