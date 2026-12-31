@@ -3,3 +3,4 @@ uvicorn[standard]
 firebase-admin
 google-genai
 python-multipart
+cloudinary
