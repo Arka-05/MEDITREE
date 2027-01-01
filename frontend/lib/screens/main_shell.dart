@@ -7,7 +7,6 @@ import '../core/app_theme.dart';
 import '../widgets/ai_support_button.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/app_drawer.dart';
-import '../widgets/gradient_icon.dart';
 import '../widgets/service_icon_badge.dart';
 import 'appointments_screen.dart';
 import 'emergency_bot_screen.dart';
@@ -67,9 +66,6 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _showQuickBooking() {
-    final ambulanceService = serviceItems.firstWhere(
-      (item) => item.type == ServiceType.ambulance,
-    );
     final testsService = serviceItems.firstWhere(
       (item) => item.type == ServiceType.tests,
     );
@@ -116,8 +112,7 @@ class _MainShellState extends State<MainShell> {
                     _QuickOption(
                       title: 'Doctor visit',
                       subtitle: 'Clinic or home',
-                      icon: Icons.medical_services_rounded,
-                      color: const Color(0xFF4F46E5),
+                      type: ServiceType.doctors,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openService(ServiceType.doctors);
@@ -126,9 +121,7 @@ class _MainShellState extends State<MainShell> {
                     _QuickOption(
                       title: testsService.title,
                       subtitle: 'Home collection',
-                      serviceType: ServiceType.tests,
-                      color: testsService.primary,
-                      secondary: testsService.secondary,
+                      type: ServiceType.tests,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openService(ServiceType.tests);
@@ -137,8 +130,7 @@ class _MainShellState extends State<MainShell> {
                     _QuickOption(
                       title: 'Pharmacy',
                       subtitle: 'Express delivery',
-                      icon: Icons.medication_rounded,
-                      color: const Color(0xFF14B8A6),
+                      type: ServiceType.pharmacy,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openService(ServiceType.pharmacy);
@@ -147,9 +139,7 @@ class _MainShellState extends State<MainShell> {
                     _QuickOption(
                       title: 'Ambulance',
                       subtitle: 'Rapid response',
-                      icon: Icons.airport_shuttle_rounded,
-                      color: ambulanceService.primary,
-                      secondary: ambulanceService.secondary,
+                      type: ServiceType.ambulance,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openService(ServiceType.ambulance);
@@ -385,20 +375,14 @@ class _QuickOption extends StatelessWidget {
   const _QuickOption({
     required this.title,
     required this.subtitle,
-    required this.color,
+    required this.type,
     required this.onTap,
-    this.icon,
-    this.secondary,
-    this.serviceType,
   });
 
   final String title;
   final String subtitle;
-  final IconData? icon;
-  final Color color;
-  final Color? secondary;
+  final ServiceType type;
   final VoidCallback onTap;
-  final ServiceType? serviceType;
 
   @override
   Widget build(BuildContext context) {
@@ -416,22 +400,7 @@ class _QuickOption extends StatelessWidget {
           ),
           child: Row(
             children: [
-              serviceType != null
-                  ? ServiceIconBadge(
-                      type: serviceType!,
-                      size: 38,
-                      radius: 12,
-                      glow: false,
-                    )
-                  : GradientIcon(
-                      icon: icon!,
-                      primary: color,
-                      secondary:
-                          secondary ?? Color.lerp(color, Colors.white, 0.4)!,
-                      size: 38,
-                      radius: 12,
-                      glow: false,
-                    ),
+              ServiceIconBadge(type: type, size: 38, radius: 12, glow: false),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
