@@ -52,6 +52,8 @@ class UserProfile {
     this.weight = '',
     this.allergies = '',
     this.photoUrl = '',
+    this.emergencyContactName = '',
+    this.emergencyContactPhone = '',
   });
 
   final String name;
@@ -64,6 +66,8 @@ class UserProfile {
   final String weight;
   final String allergies;
   final String photoUrl;
+  final String emergencyContactName;
+  final String emergencyContactPhone;
 
   String get firstName {
     final parts = name.trim().split(' ');
@@ -88,6 +92,8 @@ class UserProfile {
     String? weight,
     String? allergies,
     String? photoUrl,
+    String? emergencyContactName,
+    String? emergencyContactPhone,
   }) {
     return UserProfile(
       name: name ?? this.name,
@@ -100,6 +106,9 @@ class UserProfile {
       weight: weight ?? this.weight,
       allergies: allergies ?? this.allergies,
       photoUrl: photoUrl ?? this.photoUrl,
+      emergencyContactName: emergencyContactName ?? this.emergencyContactName,
+      emergencyContactPhone:
+          emergencyContactPhone ?? this.emergencyContactPhone,
     );
   }
 
@@ -113,6 +122,8 @@ class UserProfile {
         'weight': weight,
         'allergies': allergies,
         'photoUrl': photoUrl,
+        'emergencyContactName': emergencyContactName,
+        'emergencyContactPhone': emergencyContactPhone,
       };
 
   factory UserProfile.fromApiJson(
@@ -132,6 +143,14 @@ class UserProfile {
       weight: (json['weight'] ?? '').toString(),
       allergies: (json['allergies'] ?? '').toString(),
       photoUrl: (json['photoUrl'] ?? json['photoURL'] ?? '').toString(),
+      emergencyContactName:
+          (json['emergencyContactName'] ?? json['emergency_contact_name'] ?? '')
+              .toString(),
+      emergencyContactPhone:
+          (json['emergencyContactPhone'] ??
+                  json['emergency_contact_phone'] ??
+                  '')
+              .toString(),
     );
   }
 }

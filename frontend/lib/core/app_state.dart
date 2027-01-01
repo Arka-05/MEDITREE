@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_service.dart';
 import 'app_models.dart';
@@ -128,14 +129,72 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _emergencyContactKey({String? uid, required String email}) {
+    final trimmedUid = uid?.trim() ?? '';
+    if (trimmedUid.isNotEmpty) return 'meditree_emergency_contact_$trimmedUid';
+    final normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail.isNotEmpty) {
+      return 'meditree_emergency_contact_$normalizedEmail';
+    }
+    return 'meditree_emergency_contact_guest';
+  }
+
+  Future<UserProfile> _hydrateLocalEmergencyContact(
+    UserProfile profile, {
+    String? uid,
+  }) async {
+    if (profile.emergencyContactName.trim().isNotEmpty ||
+        profile.emergencyContactPhone.trim().isNotEmpty) {
+      return profile;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _emergencyContactKey(uid: uid, email: profile.email);
+      final name = prefs.getString('${key}_name') ?? '';
+      final phone = prefs.getString('${key}_phone') ?? '';
+      if (name.isEmpty && phone.isEmpty) return profile;
+      return profile.copyWith(
+        emergencyContactName: name,
+        emergencyContactPhone: phone,
+      );
+    } catch (_) {
+      return profile;
+    }
+  }
+
+  Future<void> _persistLocalEmergencyContact(
+    UserProfile profile, {
+    String? uid,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _emergencyContactKey(uid: uid, email: profile.email);
+      final name = profile.emergencyContactName.trim();
+      final phone = profile.emergencyContactPhone.trim();
+      if (name.isEmpty) {
+        await prefs.remove('${key}_name');
+      } else {
+        await prefs.setString('${key}_name', name);
+      }
+      if (phone.isEmpty) {
+        await prefs.remove('${key}_phone');
+      } else {
+        await prefs.setString('${key}_phone', phone);
+      }
+    } catch (_) {}
+  }
+
   Future<void> _loadProfile() async {
     final firebaseUser = FirebaseAuth.instance.currentUser;
     if (firebaseUser == null) return;
     try {
       final data = await ApiService.getProfile();
-      _user = UserProfile.fromApiJson(
-        data,
-        fallbackEmail: firebaseUser.email,
+      _user = await _hydrateLocalEmergencyContact(
+        UserProfile.fromApiJson(
+          data,
+          fallbackEmail: firebaseUser.email,
+        ),
+        uid: firebaseUser.uid,
       );
     } on ApiException catch (error) {
       if (error.statusCode != 404) rethrow;
@@ -151,9 +210,12 @@ class AppState extends ChangeNotifier {
         'weight': '',
         'allergies': '',
       });
-      _user = UserProfile.fromApiJson(
-        created,
-        fallbackEmail: firebaseUser.email,
+      _user = await _hydrateLocalEmergencyContact(
+        UserProfile.fromApiJson(
+          created,
+          fallbackEmail: firebaseUser.email,
+        ),
+        uid: firebaseUser.uid,
       );
     }
     notifyListeners();
@@ -170,8 +232,23 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateProfile(UserProfile profile) async {
     try {
+      String? uid;
+      try {
+        uid = FirebaseAuth.instance.currentUser?.uid;
+      } catch (_) {}
       final data = await ApiService.updateProfile(profile.toApiJson());
-      _user = UserProfile.fromApiJson(data, fallbackEmail: profile.email);
+      final parsed = UserProfile.fromApiJson(data, fallbackEmail: profile.email);
+      _user = parsed.copyWith(
+        emergencyContactName: data.containsKey('emergencyContactName') ||
+                data.containsKey('emergency_contact_name')
+            ? parsed.emergencyContactName
+            : profile.emergencyContactName,
+        emergencyContactPhone: data.containsKey('emergencyContactPhone') ||
+                data.containsKey('emergency_contact_phone')
+            ? parsed.emergencyContactPhone
+            : profile.emergencyContactPhone,
+      );
+      await _persistLocalEmergencyContact(_user, uid: uid);
       errorMessage = null;
       notifyListeners();
     } catch (error) {

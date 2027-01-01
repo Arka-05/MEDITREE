@@ -1,6 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config/app_constants.dart';
 import '../core/app_models.dart';
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
@@ -98,12 +102,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _SettingsTile(
                 icon: Icons.help_center_rounded,
                 title: 'Help & support',
-                subtitle: 'Call 1800 200 3000, available 24x7',
+                subtitle:
+                    'Call ${AppConstants.meditreeHelplineDisplay}, available 24x7',
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Care team: 1800 200 3000')),
-                  );
+                  _showHelplineSheet(context);
                 },
               ),
               _SettingsTile(
@@ -146,41 +149,286 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showEmergencyContact(BuildContext context) {
-    final user = AppScope.of(context).user;
-    showDialog<void>(
+  Future<void> _copyNumber(
+    BuildContext context,
+    String displayNumber, {
+    String? message,
+  }) async {
+    await Clipboard.setData(ClipboardData(text: displayNumber));
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(message ?? 'Copied $displayNumber to clipboard.'),
+      ),
+    );
+  }
+
+  Future<void> _dialOrCopy(
+    BuildContext context, {
+    required String rawNumber,
+    required String displayNumber,
+  }) async {
+    final uri = Uri(scheme: 'tel', path: rawNumber);
+    if (kIsWeb) {
+      var launched = false;
+      try {
+        launched = await launchUrl(uri, mode: LaunchMode.platformDefault);
+      } catch (_) {
+        launched = false;
+      }
+      if (!launched && context.mounted) {
+        await _copyNumber(
+          context,
+          displayNumber,
+          message: 'Dialer unavailable. Copied $displayNumber to clipboard.',
+        );
+      }
+      return;
+    }
+
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        await _copyNumber(
+          context,
+          displayNumber,
+          message: 'Could not open dialer. Copied $displayNumber to clipboard.',
+        );
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      await _copyNumber(
+        context,
+        displayNumber,
+        message: 'Could not open dialer. Copied $displayNumber to clipboard.',
+      );
+    }
+  }
+
+  void _showHelplineSheet(BuildContext context) {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Emergency contact',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${user.name.trim().isEmpty ? 'Not set' : user.name} (Self)',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              user.phone.trim().isEmpty ? 'Not set' : user.phone,
-              style: const TextStyle(fontSize: 12, color: AppColors.royal),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'In an emergency, call the MediTree desk at 1800 200 911 or dial 108 for an ambulance.',
-              style: TextStyle(fontSize: 11, height: 1.45),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: AppColors.danger.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
+                      color: AppColors.danger,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          AppConstants.meditreeHelplineName,
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            const Text(
+                              AppConstants.meditreeHelplineDisplay,
+                              style: TextStyle(
+                                color: AppColors.royal,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.warning.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: AppColors.warning.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: const Text(
+                                'Prototype / Demo Helpline',
+                                style: TextStyle(
+                                  color: Color(0xFF92400E),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const Key('helpline-open-dialer'),
+                      onPressed: () => _dialOrCopy(
+                        sheetContext,
+                        rawNumber: AppConstants.meditreeHelplineRaw,
+                        displayNumber: AppConstants.meditreeHelplineDisplay,
+                      ),
+                      icon: const Icon(Icons.call_rounded, size: 18),
+                      label: const Text('Open Dialer'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.royal,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('helpline-copy-number'),
+                      onPressed: () => _copyNumber(
+                        sheetContext,
+                        AppConstants.meditreeHelplineDisplay,
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Copy Number'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.ink,
+                        side: const BorderSide(color: AppColors.border),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Life-threatening emergency? Call 108 (Ambulance) or 112 (National Emergency)',
+                      style: TextStyle(
+                        color: Color(0xFF991B1B),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ActionChip(
+                          key: const Key('helpline-chip-108'),
+                          avatar: const Icon(
+                            Icons.emergency_rounded,
+                            size: 15,
+                            color: Color(0xFFB91C1C),
+                          ),
+                          label: const Text('Call 108'),
+                          onPressed: () => _dialOrCopy(
+                            sheetContext,
+                            rawNumber: '108',
+                            displayNumber: '108',
+                          ),
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFFCA5A5)),
+                          labelStyle: const TextStyle(
+                            color: Color(0xFFB91C1C),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        ActionChip(
+                          key: const Key('helpline-chip-112'),
+                          avatar: const Icon(
+                            Icons.call_rounded,
+                            size: 15,
+                            color: Color(0xFFB91C1C),
+                          ),
+                          label: const Text('Call 112'),
+                          onPressed: () => _dialOrCopy(
+                            sheetContext,
+                            rawNumber: '112',
+                            displayNumber: '112',
+                          ),
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFFCA5A5)),
+                          labelStyle: const TextStyle(
+                            color: Color(0xFFB91C1C),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -506,64 +754,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 24),
               const _SectionTitle(title: 'Emergency contact'),
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: AppShadows.card,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.danger.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.emergency_rounded,
-                        color: AppColors.danger,
-                        size: 21,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${user.name.trim().isEmpty ? 'Not set' : user.name} (Self)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.ink,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            user.phone.trim().isEmpty ? 'Not set' : user.phone,
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _showEmergencyContact(context),
-                      child: const Text(
-                        'View',
-                        style: TextStyle(fontSize: 10.5),
-                      ),
-                    ),
-                  ],
-                ),
+              _EmergencyContactCard(
+                contactName: user.emergencyContactName,
+                contactPhone: user.emergencyContactPhone,
+                onViewHelpline: () => _showHelplineSheet(context),
+                onEditPersonal: () => _openEdit(context),
               ),
               const SizedBox(height: 22),
               GradientButton(
@@ -614,6 +809,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 110),
             ],
           ),
         ),
@@ -627,6 +823,173 @@ User? _safeCurrentUser() {
     return FirebaseAuth.instance.currentUser;
   } catch (_) {
     return null;
+  }
+}
+
+class _EmergencyContactCard extends StatelessWidget {
+  const _EmergencyContactCard({
+    required this.contactName,
+    required this.contactPhone,
+    required this.onViewHelpline,
+    required this.onEditPersonal,
+  });
+
+  final String contactName;
+  final String contactPhone;
+  final VoidCallback onViewHelpline;
+  final VoidCallback onEditPersonal;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmedName = contactName.trim();
+    final trimmedPhone = contactPhone.trim();
+    final hasPersonal = trimmedName.isNotEmpty || trimmedPhone.isNotEmpty;
+
+    final personalTitle = trimmedName.isNotEmpty
+        ? trimmedName
+        : 'Personal emergency contact';
+    final personalSubtitle = hasPersonal
+        ? (trimmedPhone.isNotEmpty
+              ? trimmedPhone
+              : 'Tap Edit profile to add phone')
+        : 'Not set — tap Edit profile to add';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppShadows.card,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.danger.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
+                      color: AppColors.danger,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppConstants.meditreeHelplineName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          '${AppConstants.meditreeHelplineDisplay} (Toll-free • Demo)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('helpline-view-button'),
+                    onPressed: onViewHelpline,
+                    child: const Text(
+                      'View',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            InkWell(
+              key: const Key('personal-emergency-contact-row'),
+              onTap: onEditPersonal,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.danger.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.emergency_rounded,
+                        color: AppColors.danger,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            personalTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            personalSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: hasPersonal
+                                  ? AppColors.muted
+                                  : AppColors.subtle,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: onEditPersonal,
+                      child: const Text(
+                        'Edit',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

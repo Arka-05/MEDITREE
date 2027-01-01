@@ -32,6 +32,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _heightController;
   late final TextEditingController _weightController;
   late final TextEditingController _allergiesController;
+  late final TextEditingController _emergencyNameController;
+  late final TextEditingController _emergencyPhoneController;
 
   Uint8List? _existingLocalBytes;
   Uint8List? _pendingPhotoBytes;
@@ -54,6 +56,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _heightController = TextEditingController();
     _weightController = TextEditingController();
     _allergiesController = TextEditingController();
+    _emergencyNameController = TextEditingController();
+    _emergencyPhoneController = TextEditingController();
   }
 
   @override
@@ -77,6 +81,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _heightController.text = user.height;
     _weightController.text = user.weight;
     _allergiesController.text = user.allergies;
+    _emergencyNameController.text = user.emergencyContactName;
+    _emergencyPhoneController.text = user.emergencyContactPhone;
     _prefilled = true;
     _loadExistingAvatar();
   }
@@ -266,6 +272,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _heightController.dispose();
     _weightController.dispose();
     _allergiesController.dispose();
+    _emergencyNameController.dispose();
+    _emergencyPhoneController.dispose();
     super.dispose();
   }
 
@@ -417,6 +425,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           weight: weight,
           allergies: _allergiesController.text.trim(),
           photoUrl: updatedPhotoUrl,
+          emergencyContactName: _emergencyNameController.text.trim(),
+          emergencyContactPhone: _normalizePhone(_emergencyPhoneController.text),
         ),
       );
     } catch (error) {
@@ -752,6 +762,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               label: 'Allergies (optional)',
               icon: Icons.warning_amber_rounded,
               maxLines: 2,
+            ),
+            const SizedBox(height: 22),
+            const _FormLabel('Emergency contact'),
+            const SizedBox(height: 9),
+            _EditField(
+              controller: _emergencyNameController,
+              label: 'Contact name (optional)',
+              icon: Icons.person_outline_rounded,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 11),
+            _EditField(
+              controller: _emergencyPhoneController,
+              label: 'Contact phone (optional)',
+              icon: Icons.phone_outlined,
+              keyboardType: TextInputType.phone,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s-]')),
+              ],
+              validator: (value) {
+                final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+                if (digits.isEmpty) return null;
+                if (digits.length == 10 ||
+                    (digits.length == 12 && digits.startsWith('91'))) {
+                  return null;
+                }
+                return 'Enter a valid phone number';
+              },
             ),
             const SizedBox(height: 18),
             Container(
