@@ -7,12 +7,14 @@ class AuthPrimaryButton extends StatefulWidget {
     required this.onPressed,
     this.height = 52,
     this.icon,
+    this.isLoading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final double height;
   final IconData? icon;
+  final bool isLoading;
 
   @override
   State<AuthPrimaryButton> createState() => _AuthPrimaryButtonState();
@@ -23,7 +25,7 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onPressed != null;
+    final enabled = widget.onPressed != null && !widget.isLoading;
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
       onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
@@ -61,7 +63,17 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (widget.icon != null) ...[
+                if (widget.isLoading) ...[
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ] else if (widget.icon != null) ...[
                   Icon(widget.icon, color: Colors.white, size: 18),
                   const SizedBox(width: 8),
                 ],
@@ -70,6 +82,7 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,

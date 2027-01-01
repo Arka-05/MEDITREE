@@ -67,24 +67,81 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  static const Set<String> _allowedBloodGroups = {
+    'A+',
+    'A-',
+    'B+',
+    'B-',
+    'AB+',
+    'AB-',
+    'O+',
+    'O-',
+  };
+
+  String _normalizePhone(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 10) return '+91 $digits';
+    if (digits.length == 12 && digits.startsWith('91')) {
+      return '+91 ${digits.substring(2)}';
+    }
+    return value.trim();
+  }
+
+  String? _normalizeHeight(String value) {
+    final raw = value.trim().toLowerCase().replaceAll('cm', '').trim();
+    if (raw.isEmpty) return '';
+    final n = double.tryParse(raw);
+    if (n == null || n < 50 || n > 250) return null;
+    final pretty = n % 1 == 0 ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
+    return '$pretty cm';
+  }
+
+  String? _normalizeWeight(String value) {
+    final raw = value.trim().toLowerCase().replaceAll('kg', '').trim();
+    if (raw.isEmpty) return '';
+    final n = double.tryParse(raw);
+    if (n == null || n < 10 || n > 300) return null;
+    final pretty = n % 1 == 0 ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
+    return '$pretty kg';
+  }
+
   Future<void> _save() async {
     if (_isSaving || !(_formKey.currentState?.validate() ?? false)) return;
     final state = AppScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final bloodGroup = _bloodController.text.trim().toUpperCase();
+    final height = _normalizeHeight(_heightController.text);
+    final weight = _normalizeWeight(_weightController.text);
+    if (bloodGroup.isNotEmpty && !_allowedBloodGroups.contains(bloodGroup)) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Select a valid blood group.')),
+      );
+      return;
+    }
+    if (height == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Enter a valid height (50-250 cm).')),
+      );
+      return;
+    }
+    if (weight == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Enter a valid weight (10-300 kg).')),
+      );
+      return;
+    }
     setState(() => _isSaving = true);
     try {
       await state.updateProfile(
         state.user.copyWith(
           name: _nameController.text.trim(),
           email: _emailController.text.trim(),
-          phone: _phoneController.text.trim(),
+          phone: _normalizePhone(_phoneController.text),
           address: _addressController.text.trim(),
-          bloodGroup: _bloodController.text.trim().toUpperCase(),
-          height: _heightController.text.trim(),
-          weight: _weightController.text.trim(),
-          allergies: _allergiesController.text.trim().isEmpty
-              ? 'None reported'
-              : _allergiesController.text.trim(),
+          bloodGroup: bloodGroup,
+          height: height,
+          weight: weight,
+          allergies: _allergiesController.text.trim(),
         ),
       );
     } catch (error) {
@@ -202,8 +259,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ],
               validator: (value) {
                 final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-                if (digits.length < 10) return 'Enter a valid phone number';
-                return null;
+                if (digits.isEmpty) return null;
+                if (digits.length == 10 || (digits.length == 12 && digits.startsWith('91'))) {
+                  return null;
+                }
+                return 'Enter a valid phone number';
               },
             ),
             const SizedBox(height: 11),
@@ -212,7 +272,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               label: 'Address',
               icon: Icons.location_on_outlined,
               maxLines: 2,
-              validator: _required('address'),
             ),
             const SizedBox(height: 22),
             const _FormLabel('Health details'),
@@ -225,15 +284,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     label: 'Blood group',
                     icon: Icons.bloodtype_outlined,
                     textInputAction: TextInputAction.next,
-                    validator: _required('blood group'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _EditField(
                     controller: _heightController,
-                    label: 'Height',
+                    label: 'Height (cm)',
                     icon: Icons.height_rounded,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     textInputAction: TextInputAction.next,
                   ),
                 ),
@@ -241,8 +300,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 Expanded(
                   child: _EditField(
                     controller: _weightController,
-                    label: 'Weight',
+                    label: 'Weight (kg)',
                     icon: Icons.monitor_weight_outlined,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     textInputAction: TextInputAction.next,
                   ),
                 ),
@@ -251,7 +311,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             const SizedBox(height: 11),
             _EditField(
               controller: _allergiesController,
-              label: 'Allergies',
+              label: 'Allergies (optional)',
               icon: Icons.warning_amber_rounded,
               maxLines: 2,
             ),

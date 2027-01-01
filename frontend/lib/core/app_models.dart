@@ -48,9 +48,9 @@ class UserProfile {
     required this.address,
     required this.bloodGroup,
     required this.memberSince,
-    this.height = '172 cm',
-    this.weight = '68 kg',
-    this.allergies = 'None reported',
+    this.height = '',
+    this.weight = '',
+    this.allergies = '',
   });
 
   final String name;
@@ -123,15 +123,9 @@ class UserProfile {
       address: (json['address'] ?? '').toString(),
       bloodGroup: (json['bloodGroup'] ?? '').toString(),
       memberSince: 'Member since ${DateTime.now().year}',
-      height: (json['height'] ?? '').toString().isEmpty
-          ? '172 cm'
-          : json['height'].toString(),
-      weight: (json['weight'] ?? '').toString().isEmpty
-          ? '68 kg'
-          : json['weight'].toString(),
-      allergies: (json['allergies'] ?? '').toString().isEmpty
-          ? 'None reported'
-          : json['allergies'].toString(),
+      height: (json['height'] ?? '').toString(),
+      weight: (json['weight'] ?? '').toString(),
+      allergies: (json['allergies'] ?? '').toString(),
     );
   }
 }

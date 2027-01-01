@@ -172,6 +172,12 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  void setProfile(UserProfile profile) {
+    _user = profile;
+    errorMessage = null;
+    notifyListeners();
+  }
+
   Future<void> loadAppointments() async {
     try {
       final items = await ApiService.getAppointments();
@@ -427,6 +433,10 @@ class AppState extends ChangeNotifier {
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})
     : super(notifier: state);
+
+  static AppState? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier;
+  }
 
   static AppState of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

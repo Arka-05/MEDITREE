@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/auth_preferences.dart';
+import '../services/api_service.dart';
 import '../state/marketplace_controller.dart';
 import '../widgets/auth/auth_background.dart';
 import '../widgets/auth/auth_card.dart';
@@ -48,6 +52,17 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _restoreRememberMe();
+    _warmUpBackend();
+  }
+
+  void _warmUpBackend() {
+    unawaited(() async {
+      try {
+        await http
+            .get(Uri.parse('${ApiService.baseUrl}/docs'))
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }());
   }
 
   Future<void> _restoreRememberMe() async {

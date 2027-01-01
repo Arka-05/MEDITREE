@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 
@@ -19,6 +20,14 @@ class AuthTextField extends StatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.autofillHints,
+    this.inputFormatters,
+    this.maxLength,
+    this.counterText,
+    this.prefixText,
+    this.prefixStyle,
+    this.enabled = true,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
   });
 
   final TextEditingController controller;
@@ -35,6 +44,14 @@ class AuthTextField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
+  final int? maxLength;
+  final String? counterText;
+  final String? prefixText;
+  final TextStyle? prefixStyle;
+  final bool enabled;
+  final bool autocorrect;
+  final bool enableSuggestions;
 
   @override
   State<AuthTextField> createState() => _AuthTextFieldState();
@@ -130,6 +147,11 @@ class _AuthTextFieldState extends State<AuthTextField> {
         onSubmitted: widget.onSubmitted,
         onChanged: widget.onChanged,
         autofillHints: widget.autofillHints,
+        inputFormatters: widget.inputFormatters,
+        maxLength: widget.maxLength,
+        enabled: widget.enabled,
+        autocorrect: widget.autocorrect,
+        enableSuggestions: widget.enableSuggestions,
         cursorColor: const Color(0xFF0E9F7C),
         style: const TextStyle(
           color: Color(0xFF17323B),
@@ -147,6 +169,14 @@ class _AuthTextFieldState extends State<AuthTextField> {
           focusedBorder: InputBorder.none,
           errorBorder: InputBorder.none,
           focusedErrorBorder: InputBorder.none,
+          counterText: widget.counterText ?? (widget.maxLength != null ? '' : null),
+          prefixText: widget.prefixText,
+          prefixStyle: widget.prefixStyle ??
+              const TextStyle(
+                color: Color(0xFF17323B),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
             vertical: 15,

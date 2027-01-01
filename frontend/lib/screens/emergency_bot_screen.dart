@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../services/api_service.dart';
+import '../widgets/emergency_message_content.dart';
+import 'services/ambulance_screen.dart';
 
 class EmergencyBotScreen extends StatefulWidget {
   const EmergencyBotScreen({super.key});
@@ -17,6 +21,7 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
     const _ChatMessage(
       text: "Hi, I'm MEDI-TREE's emergency assistant. Describe what happened, and I'll guide you step by step.",
       isUser: false,
+      isGreeting: true,
     ),
   ];
   bool _loading = false;
@@ -90,7 +95,13 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
             _buildHeader(context),
             _buildDisclaimer(),
             _buildQuickPrompts(),
-            Expanded(child: _buildMessages()),
+            const SizedBox(height: 8),
+            const Divider(
+              height: 1,
+              thickness: 1,
+              color: Color(0xFFE2ECE8),
+            ),
+            Expanded(child: ClipRect(child: _buildMessages())),
             _buildInputBar(),
           ],
         ),
@@ -217,7 +228,7 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
     final itemCount = _messages.length + (_loading ? 1 : 0);
     return ListView.builder(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       itemCount: itemCount,
       itemBuilder: (context, index) {
         if (index >= _messages.length) {
@@ -310,10 +321,41 @@ class _EmergencyBotScreenState extends State<EmergencyBotScreen> {
 }
 
 class _ChatMessage {
-  const _ChatMessage({required this.text, required this.isUser});
+  const _ChatMessage({
+    required this.text,
+    required this.isUser,
+    this.isGreeting = false,
+  });
 
   final String text;
   final bool isUser;
+  final bool isGreeting;
+}
+
+const Color _botBubbleBorder = Color(0xFFE2ECE8);
+const Color _botAvatarBg = Color(0xFFE1F6EF);
+const Color _botAvatarBorder = Color(0xFFC1E8DC);
+
+class _BotAvatar extends StatelessWidget {
+  const _BotAvatar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: _botAvatarBg,
+        shape: BoxShape.circle,
+        border: Border.all(color: _botAvatarBorder),
+      ),
+      child: const Icon(
+        Icons.health_and_safety_rounded,
+        color: AppColors.deepTeal,
+        size: 16,
+      ),
+    );
+  }
 }
 
 class _MessageBubble extends StatelessWidget {
@@ -323,82 +365,321 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isUser = message.isUser;
-    final maxWidth = MediaQuery.of(context).size.width * 0.78;
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: isUser ? AppColors.royal : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(isUser ? 18 : 4),
-            bottomRight: Radius.circular(isUser ? 4 : 18),
-          ),
-          border: isUser ? null : Border.all(color: AppColors.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    if (message.isUser) {
+      final maxUserWidth = (screenWidth * 0.80).clamp(160.0, screenWidth - 48);
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          constraints: BoxConstraints(maxWidth: maxUserWidth),
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.deepTeal, AppColors.deepEmerald],
             ),
-          ],
-        ),
-        child: Text(
-          message.text,
-          style: TextStyle(
-            color: isUser ? Colors.white : AppColors.ink,
-            fontSize: 13.5,
-            height: 1.45,
-            fontWeight: FontWeight.w500,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(18),
+              topRight: Radius.circular(4),
+              bottomLeft: Radius.circular(18),
+              bottomRight: Radius.circular(18),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.deepTeal.withValues(alpha: 0.22),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Text(
+            message.text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13.5,
+              height: 1.45,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
+      );
+    }
+
+    final showActionStrip = hasEmergencyActionTrigger(
+      message.text,
+      isGreeting: message.isGreeting,
+    );
+    // Reserve room for ListView horizontal padding (32) + avatar (30) + gap (8).
+    final availableForBubble = math.max(160.0, screenWidth - 70);
+    final maxBotWidth = math.min(screenWidth * 0.85, availableForBubble);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 18),
+            child: _BotAvatar(),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(left: 2, bottom: 4),
+                  child: Text(
+                    'MediTree AI',
+                    style: TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ),
+                Container(
+                  constraints: BoxConstraints(maxWidth: maxBotWidth),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(4),
+                      topRight: Radius.circular(18),
+                      bottomLeft: Radius.circular(18),
+                      bottomRight: Radius.circular(18),
+                    ),
+                    border: Border.all(color: _botBubbleBorder),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      EmergencyMessageContent(
+                        text: message.text,
+                        isGreeting: message.isGreeting,
+                      ),
+                      if (showActionStrip) ...[
+                        const SizedBox(height: 10),
+                        const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: _botBubbleBorder,
+                        ),
+                        const SizedBox(height: 9),
+                        const _EmergencyActionStrip(),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _TypingBubble extends StatelessWidget {
-  const _TypingBubble();
+class _EmergencyActionStrip extends StatelessWidget {
+  const _EmergencyActionStrip();
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: AppColors.royal,
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        Material(
+          color: const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () {
+              Navigator.of(context).push(premiumRoute(const AmbulanceScreen()));
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.emergency_rounded,
+                    size: 15,
+                    color: Color(0xFFB91C1C),
+                  ),
+                  SizedBox(width: 6),
+                  Text(
+                    'Book Ambulance',
+                    style: TextStyle(
+                      color: Color(0xFFB91C1C),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: Color(0xFFB91C1C),
+                  ),
+                ],
               ),
             ),
-            SizedBox(width: 10),
-            Text(
-              'Getting guidance...',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
+          ),
         ),
+      ],
+    );
+  }
+}
+
+class _TypingBubble extends StatefulWidget {
+  const _TypingBubble();
+
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 18),
+            child: _BotAvatar(),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(left: 2, bottom: 4),
+                child: Text(
+                  'MediTree AI',
+                  style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(4),
+                    topRight: Radius.circular(18),
+                    bottomLeft: Radius.circular(18),
+                    bottomRight: Radius.circular(18),
+                  ),
+                  border: Border.all(color: _botBubbleBorder),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) {
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List.generate(3, (index) {
+                            final phase =
+                                ((_controller.value - (index * 0.18)) % 1.0 +
+                                    1.0) %
+                                1.0;
+                            final wave = disableAnimations
+                                ? 0.5
+                                : math.max(
+                                    0.0,
+                                    math.sin(phase * math.pi * 2),
+                                  );
+                            return Container(
+                              width: 6,
+                              height: 6,
+                              margin: EdgeInsets.only(
+                                right: index < 2 ? 4 : 0,
+                                top: disableAnimations ? 0 : (1 - wave) * 3,
+                                bottom: disableAnimations ? 0 : wave * 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.deepTeal.withValues(
+                                  alpha: 0.35 + (wave * 0.65),
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                            );
+                          }),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'MediTree AI is typing...',
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

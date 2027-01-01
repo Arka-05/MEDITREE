@@ -6,9 +6,9 @@ import 'app_theme.dart';
 const sampleUser = UserProfile(
   name: 'Aritra Sen',
   email: 'aritra.sen@email.com',
-  phone: '+91 98765 43210',
-  address: '24, Palm Grove Residency, Salt Lake, Kolkata',
-  bloodGroup: 'O+',
+  phone: '',
+  address: '',
+  bloodGroup: '',
   memberSince: 'Member since 2022',
 );
 

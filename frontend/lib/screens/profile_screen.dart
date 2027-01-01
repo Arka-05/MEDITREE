@@ -147,6 +147,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showEmergencyContact(BuildContext context) {
+    final user = AppScope.of(context).user;
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -154,21 +155,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'Emergency contact',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Aritra Sen (Self)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              '${user.name.trim().isEmpty ? 'Not set' : user.name} (Self)',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
-              '+91 98765 43210',
-              style: TextStyle(fontSize: 12, color: AppColors.royal),
+              user.phone.trim().isEmpty ? 'Not set' : user.phone,
+              style: const TextStyle(fontSize: 12, color: AppColors.royal),
             ),
-            SizedBox(height: 10),
-            Text(
+            const SizedBox(height: 10),
+            const Text(
               'In an emergency, call the MediTree desk at 1800 200 911 or dial 108 for an ambulance.',
               style: TextStyle(fontSize: 11, height: 1.45),
             ),
@@ -309,60 +310,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              const _SectionTitle(title: 'Health snapshot'),
+              _SectionTitle(
+                title: 'Health snapshot',
+                action: 'Edit',
+                onAction: () => _openEdit(context),
+              ),
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                shadowColor: Colors.black,
+                elevation: 0,
+                child: InkWell(
+                  key: const Key('health-snapshot-card'),
                   borderRadius: BorderRadius.circular(20),
-                  boxShadow: AppShadows.card,
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        _HealthChip(
-                          label: 'Blood group',
-                          value: user.bloodGroup,
-                          color: AppColors.danger,
-                        ),
-                        const SizedBox(width: 10),
-                        _HealthChip(
-                          label: 'Height',
-                          value: user.height,
-                          color: AppColors.royal,
-                        ),
-                        const SizedBox(width: 10),
-                        _HealthChip(
-                          label: 'Weight',
-                          value: user.weight,
-                          color: AppColors.teal,
-                        ),
-                      ],
+                  onTap: () => _openEdit(context),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: AppShadows.card,
                     ),
-                    const SizedBox(height: 12),
-                    Row(
+                    child: Column(
                       children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: AppColors.warning,
-                          size: 17,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Allergies: ${user.allergies}',
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
+                        Row(
+                          children: [
+                            _HealthChip(
+                              label: 'Blood group',
+                              value: user.bloodGroup,
+                              color: AppColors.danger,
                             ),
-                          ),
+                            const SizedBox(width: 10),
+                            _HealthChip(
+                              label: 'Height',
+                              value: user.height,
+                              color: AppColors.royal,
+                            ),
+                            const SizedBox(width: 10),
+                            _HealthChip(
+                              label: 'Weight',
+                              value: user.weight,
+                              color: AppColors.teal,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              color: AppColors.warning,
+                              size: 17,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Allergies: ${user.allergies.trim().isEmpty ? 'Not set' : user.allergies}',
+                                style: TextStyle(
+                                  color: user.allergies.trim().isEmpty
+                                      ? AppColors.subtle
+                                      : AppColors.muted,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -381,31 +398,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
               else
                 Container(
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: AppShadows.card),
-                  child: ListTile(
-                    leading: const _TintIcon(icon: Icons.storefront_rounded, color: AppColors.emerald),
-                    title: const Text(
-                      'Become a provider',
-                      style: TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      MarketplaceScope.maybeOf(context)?.hasProviderApplication == true
-                          ? 'Status: ${MarketplaceScope.maybeOf(context)?.verificationStatus.label ?? 'Pending'}'
-                          : 'List your services on MediTree',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 9, fontWeight: FontWeight.w500),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.subtle),
-                    onTap: () {
-                      final c = MarketplaceScope.maybeOf(context);
-                      if (c == null) return;
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(title: const Text('Provider Onboarding')),
-                            body: const SafeArea(child: ProviderOnboardingScreen()),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      leading: const _TintIcon(icon: Icons.storefront_rounded, color: AppColors.emerald),
+                      title: const Text(
+                        'Become a provider',
+                        style: TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        MarketplaceScope.maybeOf(context)?.hasProviderApplication == true
+                            ? 'Status: ${MarketplaceScope.maybeOf(context)?.verificationStatus.label ?? 'Pending'}'
+                            : 'List your services on MediTree',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 9, fontWeight: FontWeight.w500),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.subtle),
+                      onTap: () {
+                        final c = MarketplaceScope.maybeOf(context);
+                        if (c == null) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: const Text('Provider Onboarding')),
+                              body: const SafeArea(child: ProviderOnboardingScreen()),
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
               const SizedBox(height: 24),
@@ -504,22 +526,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Aritra Sen (Self)',
-                            style: TextStyle(
+                            '${user.name.trim().isEmpty ? 'Not set' : user.name} (Self)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
                               color: AppColors.ink,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            '+91 98765 43210',
-                            style: TextStyle(
+                            user.phone.trim().isEmpty ? 'Not set' : user.phone,
+                            style: const TextStyle(
                               color: AppColors.muted,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w500,
@@ -892,6 +916,8 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isEmpty = value.trim().isEmpty;
+    final display = isEmpty ? 'Not set' : value;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -919,11 +945,12 @@ class _InfoRow extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                value,
-                style: const TextStyle(
-                  color: AppColors.ink,
+                display,
+                style: TextStyle(
+                  color: isEmpty ? AppColors.subtle : AppColors.ink,
                   fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: isEmpty ? FontWeight.w500 : FontWeight.w600,
+                  fontStyle: isEmpty ? FontStyle.italic : FontStyle.normal,
                   height: 1.35,
                 ),
               ),
@@ -948,6 +975,8 @@ class _HealthChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isEmpty = value.trim().isEmpty;
+    final display = isEmpty ? 'Not set' : value;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -967,11 +996,14 @@ class _HealthChip extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(
-              value,
+              display,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+                color: isEmpty ? AppColors.subtle : color,
+                fontSize: isEmpty ? 10.5 : 12,
+                fontWeight: isEmpty ? FontWeight.w600 : FontWeight.w800,
+                fontStyle: isEmpty ? FontStyle.italic : FontStyle.normal,
               ),
             ),
           ],

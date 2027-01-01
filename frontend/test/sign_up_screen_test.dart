@@ -4,11 +4,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:emergency_app/core/app_state.dart';
 import 'package:emergency_app/core/auth_preferences.dart';
+import 'package:emergency_app/screens/health_onboarding_screen.dart';
 import 'package:emergency_app/screens/login_screen.dart';
+import 'package:emergency_app/screens/main_shell.dart';
 import 'package:emergency_app/screens/sign_up_screen.dart';
 import 'package:emergency_app/widgets/auth/auth_card.dart';
 import 'package:emergency_app/widgets/auth/auth_decorations.dart';
-import 'package:emergency_app/widgets/auth/auth_stethoscope_illustration.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -47,6 +48,7 @@ void main() {
   Future<void> pumpSignUp(
     WidgetTester tester, {
     double keyboardInset = 0,
+    AppState? state,
     Future<void> Function({
       required String name,
       required String email,
@@ -55,7 +57,7 @@ void main() {
   }) async {
     await tester.pumpWidget(
       AppScope(
-        state: AppState(),
+        state: state ?? AppState(),
         child: MaterialApp(
           home: Builder(
             builder: (context) => MediaQuery(
@@ -88,9 +90,9 @@ void main() {
     WidgetTester tester, {
     String name = 'Aritra Sen',
     String email = 'care@meditree.app',
-    String phone = '+91 98765 43210',
-    String password = 'secret123',
-    String confirm = 'secret123',
+    String phone = '9812345678',
+    String password = 'Secret123',
+    String confirm = 'Secret123',
   }) async {
     await tester.enterText(find.byKey(const Key('signup-name')), name);
     await tester.enterText(find.byKey(const Key('signup-email')), email);
@@ -110,8 +112,6 @@ void main() {
 
     expect(find.byKey(const Key('signup-back')), findsOneWidget);
     expect(find.text('MediTree'), findsOneWidget);
-    expect(find.text('Your Health, Our Priority'), findsOneWidget);
-    expect(find.byType(AuthStethoscopeIllustration), findsOneWidget);
     expect(find.text('Create Your Account'), findsOneWidget);
     expect(find.text('Join MediTree for better health care'), findsOneWidget);
     expect(find.text('Full Name'), findsOneWidget);
@@ -123,10 +123,9 @@ void main() {
     expect(find.byType(AuthDecorations), findsOneWidget);
     expect(find.byType(AuthCard), findsOneWidget);
     expect(find.text('Sign Up →'), findsOneWidget);
-    expect(find.text('or'), findsOneWidget);
-    expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Already have an account?'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('or sign up with'), findsOneWidget);
+    expect(find.text('Already have an account? '), findsOneWidget);
+    expect(find.text('Login →'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -152,7 +151,9 @@ void main() {
     addTearDown(() => resetSurface(tester));
 
     await pumpSignUp(tester);
-    await tester.tap(find.text('Sign Up →'));
+    await tester.ensureVisible(find.byKey(const Key('signup-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('signup-submit')), warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(find.text('Full name is required'), findsOneWidget);
@@ -169,12 +170,17 @@ void main() {
     addTearDown(() => resetSurface(tester));
 
     await pumpSignUp(tester);
-    await fillForm(tester, email: 'not-an-email', phone: 'abc');
-    await tester.tap(find.text('Sign Up →'));
+    await fillForm(tester, email: 'not-an-email', phone: '1234567890');
+    await tester.ensureVisible(find.byKey(const Key('signup-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('signup-submit')), warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(find.text('Enter a valid email address'), findsOneWidget);
-    expect(find.text('Enter a valid phone number'), findsOneWidget);
+    expect(
+      find.text('Enter a valid 10-digit Indian mobile number'),
+      findsOneWidget,
+    );
     expect(find.byType(SignUpScreen), findsOneWidget);
   });
 
@@ -185,11 +191,13 @@ void main() {
     addTearDown(() => resetSurface(tester));
 
     await pumpSignUp(tester);
-    await fillForm(tester, password: '123', confirm: 'different123');
-    await tester.tap(find.text('Sign Up →'));
+    await fillForm(tester, password: 'Abc1', confirm: 'different123');
+    await tester.ensureVisible(find.byKey(const Key('signup-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('signup-submit')), warnIfMissed: false);
     await tester.pumpAndSettle();
 
-    expect(find.text('Password must be at least 6 characters'), findsOneWidget);
+    expect(find.text('Password must be at least 8 characters'), findsOneWidget);
     expect(find.text('Passwords do not match'), findsOneWidget);
     expect(find.byType(SignUpScreen), findsOneWidget);
   });
@@ -228,9 +236,9 @@ void main() {
     addTearDown(() => resetSurface(tester));
 
     await pumpSignUp(tester);
-    await tester.ensureVisible(find.text('Continue with Google'));
+    await tester.ensureVisible(find.byTooltip('Continue with Google'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with Google'));
+    await tester.tap(find.byTooltip('Continue with Google'));
     await tester.pumpAndSettle();
 
     expect(find.text('Google sign-up is coming soon'), findsOneWidget);
@@ -242,9 +250,9 @@ void main() {
     addTearDown(() => resetSurface(tester));
 
     await pumpSignUp(tester);
-    await tester.ensureVisible(find.text('Login'));
+    await tester.ensureVisible(find.text('Login →'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Login'));
+    await tester.tap(find.text('Login →'));
     await tester.pumpAndSettle();
 
     expect(find.byType(LoginScreen), findsOneWidget);
@@ -256,10 +264,11 @@ void main() {
   ) async {
     await configureSurface(tester, size: phoneLarge);
     addTearDown(() => resetSurface(tester));
-
     final created = <(String, String, String)>[];
+    final state = AppState();
     await pumpSignUp(
       tester,
+      state: state,
       createAccount: ({
         required String name,
         required String email,
@@ -269,16 +278,53 @@ void main() {
       },
     );
     await fillForm(tester);
-    await tester.ensureVisible(find.text('Sign Up →'));
+    await tester.ensureVisible(find.byKey(const Key('signup-submit')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign Up →'));
+    await tester.tap(find.byKey(const Key('signup-submit')));
     await tester.pumpAndSettle();
 
-    expect(created, [('Aritra Sen', 'care@meditree.app', 'secret123')]);
+    expect(created, [('Aritra Sen', 'care@meditree.app', 'Secret123')]);
     expect(await AuthPreferences.rememberMe(), isTrue);
     expect(await AuthPreferences.savedEmail(), 'care@meditree.app');
+    expect(state.user.name, 'Aritra Sen');
+    expect(state.user.phone, '+91 9812345678');
+    expect(state.user.height, isEmpty);
+    expect(state.user.weight, isEmpty);
+    expect(state.user.allergies, isEmpty);
     expect(find.text('Account created successfully.'), findsOneWidget);
     expect(find.byType(SignUpScreen), findsNothing);
+    expect(find.byType(HealthOnboardingScreen), findsOneWidget);
+  });
+
+  testWidgets('health onboarding skips and enters patient home', (tester) async {
+    await configureSurface(tester, size: phoneLarge);
+    addTearDown(() => resetSurface(tester));
+
+    await tester.pumpWidget(
+      AppScope(
+        state: AppState(),
+        child: MaterialApp(
+          home: HealthOnboardingScreen(
+            name: 'Aritra Sen',
+            email: 'care@meditree.app',
+            phone: '+91 9812345678',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your health, your way'), findsOneWidget);
+    expect(find.text('Save & Continue'), findsOneWidget);
+    expect(find.text('Skip for now'), findsNWidgets(2));
+
+    await tester.ensureVisible(find.byKey(const Key('health-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('health-skip')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HealthOnboardingScreen), findsNothing);
+    expect(find.byType(MainShell), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
