@@ -8,6 +8,7 @@ import '../widgets/ai_support_button.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/gradient_icon.dart';
+import '../widgets/service_icon_badge.dart';
 import 'appointments_screen.dart';
 import 'emergency_bot_screen.dart';
 import 'history_screen.dart';
@@ -69,6 +70,9 @@ class _MainShellState extends State<MainShell> {
     final ambulanceService = serviceItems.firstWhere(
       (item) => item.type == ServiceType.ambulance,
     );
+    final testsService = serviceItems.firstWhere(
+      (item) => item.type == ServiceType.tests,
+    );
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -120,10 +124,11 @@ class _MainShellState extends State<MainShell> {
                       },
                     ),
                     _QuickOption(
-                      title: 'Blood test',
+                      title: testsService.title,
                       subtitle: 'Home collection',
-                      icon: Icons.bloodtype_rounded,
-                      color: const Color(0xFFF43F5E),
+                      serviceType: ServiceType.tests,
+                      color: testsService.primary,
+                      secondary: testsService.secondary,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openService(ServiceType.tests);
@@ -380,18 +385,20 @@ class _QuickOption extends StatelessWidget {
   const _QuickOption({
     required this.title,
     required this.subtitle,
-    required this.icon,
     required this.color,
     required this.onTap,
+    this.icon,
     this.secondary,
+    this.serviceType,
   });
 
   final String title;
   final String subtitle;
-  final IconData icon;
+  final IconData? icon;
   final Color color;
   final Color? secondary;
   final VoidCallback onTap;
+  final ServiceType? serviceType;
 
   @override
   Widget build(BuildContext context) {
@@ -409,14 +416,22 @@ class _QuickOption extends StatelessWidget {
           ),
           child: Row(
             children: [
-              GradientIcon(
-                icon: icon,
-                primary: color,
-                secondary: secondary ?? Color.lerp(color, Colors.white, 0.4)!,
-                size: 38,
-                radius: 12,
-                glow: false,
-              ),
+              serviceType != null
+                  ? ServiceIconBadge(
+                      type: serviceType!,
+                      size: 38,
+                      radius: 12,
+                      glow: false,
+                    )
+                  : GradientIcon(
+                      icon: icon!,
+                      primary: color,
+                      secondary:
+                          secondary ?? Color.lerp(color, Colors.white, 0.4)!,
+                      size: 38,
+                      radius: 12,
+                      glow: false,
+                    ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
