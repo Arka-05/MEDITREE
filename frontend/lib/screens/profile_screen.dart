@@ -191,13 +191,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = state.user;
     final firebaseUser = _safeCurrentUser();
     final marketplaceUid = MarketplaceScope.maybeOf(context)?.me?.uid;
-    final avatarStorageKey = _avatarStorageKey(
+    final storageKey = avatarStorageKey(
       uid: (firebaseUser?.uid.trim().isNotEmpty == true)
           ? firebaseUser!.uid.trim()
           : marketplaceUid,
       email: user.email,
     );
-    final avatarNetworkUrl = firebaseUser?.photoURL;
+    final avatarNetworkUrl = user.photoUrl.trim().isNotEmpty
+        ? user.photoUrl.trim()
+        : firebaseUser?.photoURL;
     final totalAppointments = state.appointments.length;
     final totalReports = state.reports.length;
 
@@ -244,8 +246,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 18),
               _ProfileHero(
                 user: user,
-                avatarStorageKey: avatarStorageKey,
+                avatarStorageKey: storageKey,
                 avatarNetworkUrl: avatarNetworkUrl,
+                avatarRevision: state.avatarRevision,
                 onEdit: () => _openEdit(context),
               ),
               const SizedBox(height: 18),
@@ -627,25 +630,19 @@ User? _safeCurrentUser() {
   }
 }
 
-String _avatarStorageKey({String? uid, required String email}) {
-  final trimmedUid = uid?.trim() ?? '';
-  if (trimmedUid.isNotEmpty) return 'meditree_avatar_$trimmedUid';
-  final normalizedEmail = email.trim().toLowerCase();
-  if (normalizedEmail.isNotEmpty) return 'meditree_avatar_$normalizedEmail';
-  return 'meditree_avatar_guest';
-}
-
 class _ProfileHero extends StatelessWidget {
   const _ProfileHero({
     required this.user,
     required this.avatarStorageKey,
     this.avatarNetworkUrl,
+    this.avatarRevision = 0,
     required this.onEdit,
   });
 
   final UserProfile user;
   final String avatarStorageKey;
   final String? avatarNetworkUrl;
+  final int avatarRevision;
   final VoidCallback onEdit;
 
   @override
@@ -689,6 +686,7 @@ class _ProfileHero extends StatelessWidget {
                     storageKey: avatarStorageKey,
                     initials: user.initials,
                     networkImageUrl: avatarNetworkUrl,
+                    revision: avatarRevision,
                   ),
                   const SizedBox(width: 14),
                   Expanded(

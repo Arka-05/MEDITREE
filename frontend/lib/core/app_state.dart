@@ -27,9 +27,11 @@ class AppState extends ChangeNotifier {
   bool biometricEnabled = false;
   bool isLoading = false;
   bool hasLoadedOnce = false;
+  int _avatarRevision = 0;
   String? errorMessage;
 
   UserProfile get user => _user;
+  int get avatarRevision => _avatarRevision;
   List<Appointment> get appointments => List.unmodifiable(_appointments);
   List<MedicalReport> get reports => List.unmodifiable(_reports);
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
@@ -69,7 +71,13 @@ class AppState extends ChangeNotifier {
     biometricEnabled = false;
     isLoading = false;
     hasLoadedOnce = false;
+    _avatarRevision = 0;
     errorMessage = null;
+    notifyListeners();
+  }
+
+  void notifyAvatarChanged() {
+    _avatarRevision++;
     notifyListeners();
   }
 

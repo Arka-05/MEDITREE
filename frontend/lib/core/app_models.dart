@@ -51,6 +51,7 @@ class UserProfile {
     this.height = '',
     this.weight = '',
     this.allergies = '',
+    this.photoUrl = '',
   });
 
   final String name;
@@ -62,6 +63,7 @@ class UserProfile {
   final String height;
   final String weight;
   final String allergies;
+  final String photoUrl;
 
   String get firstName {
     final parts = name.trim().split(' ');
@@ -85,6 +87,7 @@ class UserProfile {
     String? height,
     String? weight,
     String? allergies,
+    String? photoUrl,
   }) {
     return UserProfile(
       name: name ?? this.name,
@@ -96,6 +99,7 @@ class UserProfile {
       height: height ?? this.height,
       weight: weight ?? this.weight,
       allergies: allergies ?? this.allergies,
+      photoUrl: photoUrl ?? this.photoUrl,
     );
   }
 
@@ -108,6 +112,7 @@ class UserProfile {
         'height': height,
         'weight': weight,
         'allergies': allergies,
+        'photoUrl': photoUrl,
       };
 
   factory UserProfile.fromApiJson(
@@ -126,6 +131,7 @@ class UserProfile {
       height: (json['height'] ?? '').toString(),
       weight: (json['weight'] ?? '').toString(),
       allergies: (json['allergies'] ?? '').toString(),
+      photoUrl: (json['photoUrl'] ?? json['photoURL'] ?? '').toString(),
     );
   }
 }

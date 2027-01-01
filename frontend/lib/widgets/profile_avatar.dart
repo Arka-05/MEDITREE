@@ -8,6 +8,176 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_theme.dart';
 
+/// Maximum profile photo file size accepted by Edit Profile (5 MB).
+const int kMaxProfilePhotoBytes = 5 * 1024 * 1024;
+
+/// Maximum avatar size cached in `SharedPreferences` (1 MB) to avoid
+/// exhausting browser `localStorage` quotas on Flutter Web.
+const int kMaxLocalAvatarBytes = 1024 * 1024;
+
+/// Allowed MIME types for profile photos.
+const Set<String> kAllowedProfileImageMimeTypes = {
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+};
+
+const Set<String> _allowedProfileImageExtensions = {
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+};
+
+/// Result of validating a selected profile photo.
+class ProfileImageValidationResult {
+  const ProfileImageValidationResult.valid({required this.mimeType})
+      : error = null;
+
+  const ProfileImageValidationResult.invalid(this.error) : mimeType = null;
+
+  final String? mimeType;
+  final String? error;
+
+  bool get isValid => error == null && mimeType != null;
+}
+
+String _profileImageExtension(String fileName) {
+  final clean = fileName.split('?').first.split('#').first;
+  final dot = clean.lastIndexOf('.');
+  if (dot == -1 || dot == clean.length - 1) return '';
+  return clean.substring(dot + 1).toLowerCase();
+}
+
+String? _sniffImageMimeType(Uint8List bytes) {
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xFF &&
+      bytes[1] == 0xD8 &&
+      bytes[2] == 0xFF) {
+    return 'image/jpeg';
+  }
+  if (bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0D &&
+      bytes[5] == 0x0A &&
+      bytes[6] == 0x1A &&
+      bytes[7] == 0x0A) {
+    return 'image/png';
+  }
+  if (bytes.length >= 12 &&
+      bytes[0] == 0x52 && // R
+      bytes[1] == 0x49 && // I
+      bytes[2] == 0x46 && // F
+      bytes[3] == 0x46 && // F
+      bytes[8] == 0x57 && // W
+      bytes[9] == 0x45 && // E
+      bytes[10] == 0x42 && // B
+      bytes[11] == 0x50) { // P
+    return 'image/webp';
+  }
+  return null;
+}
+
+/// Validates a picked profile image against allowed MIME types
+/// (`image/jpeg`, `image/png`, `image/webp`), file extension, magic bytes,
+/// and [maxBytes] (defaults to 5 MB).
+ProfileImageValidationResult validateProfileImage({
+  required Uint8List bytes,
+  required String fileName,
+  String? mimeType,
+  int maxBytes = kMaxProfilePhotoBytes,
+}) {
+  if (bytes.isEmpty) {
+    return const ProfileImageValidationResult.invalid(
+      'Selected image could not be read.',
+    );
+  }
+
+  final normalizedMime =
+      (mimeType ?? '').split(';').first.trim().toLowerCase();
+  if (normalizedMime.isNotEmpty &&
+      !kAllowedProfileImageMimeTypes.contains(normalizedMime)) {
+    return const ProfileImageValidationResult.invalid(
+      'Unsupported format. Please choose a JPEG, PNG, or WEBP image.',
+    );
+  }
+
+  final ext = _profileImageExtension(fileName);
+  if (ext.isNotEmpty && !_allowedProfileImageExtensions.contains(ext)) {
+    return const ProfileImageValidationResult.invalid(
+      'Unsupported format. Please choose a JPEG, PNG, or WEBP image.',
+    );
+  }
+
+  if (bytes.lengthInBytes > maxBytes) {
+    final maxMb = (maxBytes / (1024 * 1024)).round();
+    return ProfileImageValidationResult.invalid(
+      'Image is too large. Maximum allowed size is $maxMb MB.',
+    );
+  }
+
+  final sniffed = _sniffImageMimeType(bytes);
+  if (sniffed == null) {
+    return const ProfileImageValidationResult.invalid(
+      'Invalid image file. Only JPEG, PNG, and WEBP images are supported.',
+    );
+  }
+
+  return ProfileImageValidationResult.valid(mimeType: sniffed);
+}
+
+/// Computes the consistent per-user `SharedPreferences` avatar key shared by
+/// `ProfileScreen` and `EditProfileScreen`.
+String avatarStorageKey({String? uid, required String email}) {
+  final trimmedUid = uid?.trim() ?? '';
+  if (trimmedUid.isNotEmpty) return 'meditree_avatar_$trimmedUid';
+  final normalizedEmail = email.trim().toLowerCase();
+  if (normalizedEmail.isNotEmpty) return 'meditree_avatar_$normalizedEmail';
+  return 'meditree_avatar_guest';
+}
+
+/// Loads saved local avatar bytes from `SharedPreferences`, removing any
+/// corrupted or empty value.
+Future<Uint8List?> loadAvatarBytes(String key) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = prefs.getString(key);
+    if (encoded == null) return null;
+    if (encoded.isEmpty) {
+      await prefs.remove(key);
+      return null;
+    }
+    try {
+      final decoded = base64Decode(encoded);
+      if (decoded.isEmpty) {
+        await prefs.remove(key);
+        return null;
+      }
+      return decoded;
+    } on FormatException {
+      await prefs.remove(key);
+      return null;
+    }
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Saves local avatar bytes into `SharedPreferences`.
+Future<bool> saveAvatarBytes(String key, Uint8List bytes) async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.setString(key, base64Encode(bytes));
+}
+
+/// Removes local avatar bytes from `SharedPreferences`.
+Future<void> removeAvatarBytes(String key) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove(key);
+}
+
 /// Interactive circular profile avatar with local persistence via
 /// [SharedPreferences], supporting both Android/iOS and Chrome web
 /// without any `dart:io` imports.
@@ -24,6 +194,7 @@ class ProfileAvatar extends StatefulWidget {
     this.networkImageUrl,
     this.radius = 31,
     this.picker,
+    this.revision = 0,
   });
 
   /// User-specific `SharedPreferences` key (e.g. `meditree_avatar_<uid>`).
@@ -32,7 +203,7 @@ class ProfileAvatar extends StatefulWidget {
   /// Fallback initials shown when no local or network image is available.
   final String initials;
 
-  /// Optional remote avatar URL (e.g. Firebase user `photoURL`).
+  /// Optional remote avatar URL (e.g. uploaded photo URL or Firebase `photoURL`).
   final String? networkImageUrl;
 
   /// Inner avatar radius matching the profile header design.
@@ -41,7 +212,10 @@ class ProfileAvatar extends StatefulWidget {
   /// Optional injected picker for testing.
   final ImagePicker? picker;
 
-  static const int maxFileBytes = 1024 * 1024; // 1 MB
+  /// Increment to reload local avatar bytes after edits on another screen.
+  final int revision;
+
+  static const int maxFileBytes = kMaxLocalAvatarBytes;
   static const double maxDimension = 512;
   static const int imageQuality = 80;
 
@@ -65,9 +239,12 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   @override
   void didUpdateWidget(covariant ProfileAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.storageKey != widget.storageKey) {
-      _bytes = null;
-      _isBusy = false;
+    if (oldWidget.storageKey != widget.storageKey ||
+        oldWidget.revision != widget.revision) {
+      if (oldWidget.storageKey != widget.storageKey) {
+        _bytes = null;
+        _isBusy = false;
+      }
       _loadAvatar();
     }
   }
@@ -82,42 +259,12 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   Future<void> _loadAvatar() async {
     final key = widget.storageKey;
     final token = ++_loadToken;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final encoded = prefs.getString(key);
-      if (encoded == null) {
-        if (!mounted || widget.storageKey != key || token != _loadToken) return;
-        if (_bytes != null) {
-          setState(() => _bytes = null);
-        }
-        return;
-      }
-
-      if (encoded.isEmpty) {
-        await prefs.remove(key);
-        if (!mounted || widget.storageKey != key || token != _loadToken) return;
-        setState(() => _bytes = null);
-        return;
-      }
-
-      try {
-        final decoded = base64Decode(encoded);
-        if (decoded.isEmpty) {
-          await prefs.remove(key);
-          if (!mounted || widget.storageKey != key || token != _loadToken) return;
-          setState(() => _bytes = null);
-          return;
-        }
-        if (!mounted || widget.storageKey != key || token != _loadToken) return;
-        setState(() => _bytes = decoded);
-      } on FormatException {
-        // Clear only the corrupted avatar key and fall back to URL/initials.
-        await prefs.remove(key);
-        if (!mounted || widget.storageKey != key || token != _loadToken) return;
-        setState(() => _bytes = null);
-      }
-    } catch (_) {
-      // Keep fallback avatar visible if preferences cannot be read.
+    final decoded = await loadAvatarBytes(key);
+    if (!mounted || widget.storageKey != key || token != _loadToken) return;
+    if (decoded == null && _bytes != null) {
+      setState(() => _bytes = null);
+    } else if (decoded != null) {
+      setState(() => _bytes = decoded);
     }
   }
 
@@ -275,8 +422,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         return;
       }
 
-      final prefs = await SharedPreferences.getInstance();
-      final saved = await prefs.setString(key, base64Encode(bytes));
+      final saved = await saveAvatarBytes(key, bytes);
       if (!mounted || widget.storageKey != key || token != _loadToken) return;
       if (!saved) {
         _showMessage('Could not save profile photo. Please try again.');
@@ -304,8 +450,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final token = ++_loadToken;
     setState(() => _isBusy = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(key);
+      await removeAvatarBytes(key);
       if (!mounted || widget.storageKey != key || token != _loadToken) return;
       setState(() => _bytes = null);
     } catch (_) {

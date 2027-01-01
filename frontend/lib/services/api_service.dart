@@ -154,6 +154,21 @@ class ApiService {
   ) =>
       _put('/profile', body);
 
+  static Future<String?> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String fileName,
+    String? contentType,
+  }) async {
+    final data = await _uploadDocument(
+      '/profile/photo',
+      bytes: bytes,
+      fileName: fileName,
+      contentType: contentType,
+    );
+    final url = (data['photoUrl'] ?? data['photoURL'] ?? '').toString().trim();
+    return url.isEmpty ? null : url;
+  }
+
   static Future<Map<String, dynamic>> placeAppointment(
     Map<String, dynamic> body,
   ) =>
@@ -419,6 +434,7 @@ class ApiService {
     required Uint8List bytes,
     required String fileName,
     String fieldName = 'file',
+    String? contentType,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
     final user = FirebaseAuth.instance.currentUser;
@@ -430,6 +446,11 @@ class ApiService {
       );
     }
 
+    final resolvedContentType =
+        (contentType != null && contentType.contains('/'))
+            ? MediaType.parse(contentType.split(';').first.trim())
+            : _contentTypeForFileName(fileName);
+
     final request = http.MultipartRequest('POST', uri);
     request.headers['Authorization'] = 'Bearer $token';
     request.files.add(
@@ -437,7 +458,7 @@ class ApiService {
         fieldName,
         bytes,
         filename: fileName,
-        contentType: _contentTypeForFileName(fileName),
+        contentType: resolvedContentType,
       ),
     );
 
