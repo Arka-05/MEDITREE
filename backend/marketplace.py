@@ -1,5 +1,8 @@
+import hashlib
+import hmac
 import io
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -13,6 +16,14 @@ ADMIN_EMAILS = {
     for e in os.getenv("ADMIN_EMAILS", "").split(",")
     if e.strip()
 }
+
+# Set PAYMENT_SIGNING_SECRET in Render Environment for persistent HMAC signing
+PAYMENT_SIGNING_SECRET = (
+    os.getenv("PAYMENT_SIGNING_SECRET")
+    or os.getenv("CLOUDINARY_URL")
+    or "meditree-sandbox-hmac-dev-key"
+)
+PLATFORM_FEE_RATE = 0.05  # 5% on marketplace orders; 0% on emergency ambulance
 
 VALID_PROVIDER_TYPES = {
     "doctor",
@@ -32,6 +43,8 @@ VALID_ORDER_STATUSES = {
     "cancelled",
     "rejected",
 }
+
+VALID_PAYMENT_METHODS = {"upi", "card", "cod"}
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_CONTENT_TYPES = {
@@ -57,6 +70,7 @@ demo_store = {
     "provider_profiles": {},
     "service_listings": {},
     "orders": {},
+    "payment_transactions": {},
     "admin_audit_logs": {},
 }
 
@@ -132,7 +146,41 @@ def _validate_provider_type(raw: str) -> str:
     return pt
 
 
-# Cloudinary Helpers 
+# --- Payment & Settlement Helpers ---
+
+def _parse_amount(raw: Any) -> float:
+    if raw is None or raw == "":
+        return 0.0
+    if isinstance(raw, (int, float)):
+        return max(0.0, round(float(raw), 2))
+    cleaned = re.sub(r"[^0-9.]", "", str(raw))
+    if not cleaned:
+        return 0.0
+    try:
+        return max(0.0, round(float(cleaned), 2))
+    except ValueError:
+        return 0.0
+
+
+def _calc_settlement_split(order_type: str, amount_inr: float) -> Tuple[float, float]:
+    """0% platform fee on emergency ambulance; 5% on standard marketplace orders."""
+    if (order_type or "").strip().lower() == "ambulance" or amount_inr <= 0:
+        return 0.0, round(amount_inr, 2)
+    platform_fee = round(amount_inr * PLATFORM_FEE_RATE, 2)
+    provider_payout = round(amount_inr - platform_fee, 2)
+    return platform_fee, provider_payout
+
+
+def _make_payment_signature(order_id: str, payment_order_id: str, amount_paise: int) -> str:
+    payload = f"{order_id}|{payment_order_id}|{amount_paise}".encode("utf-8")
+    return hmac.new(
+        PAYMENT_SIGNING_SECRET.encode("utf-8"),
+        payload,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+# --- Cloudinary Helpers (Phase 4 + Auto-Purge) ---
 
 def _cloudinary_configured() -> bool:
     if os.getenv("CLOUDINARY_URL"):
@@ -196,7 +244,6 @@ async def _upload_private_file(file: UploadFile, folder: str, asset_name: str) -
     _configure_cloudinary()
     import cloudinary.uploader
 
-    # Raw assets keep their file extension in public_id; image assets omit it
     public_id = f"{folder}/{asset_name}.{ext}" if resource_type == "raw" else f"{folder}/{asset_name}"
     stream = io.BytesIO(raw_bytes)
     stream.name = original_name
@@ -222,6 +269,30 @@ async def _upload_private_file(file: UploadFile, folder: str, asset_name: str) -
         "fileName": original_name,
         "uploadedAt": timestamp,
     }
+
+
+def _destroy_private_file(meta: Optional[dict]) -> bool:
+    """Permanently deletes an authenticated asset from Cloudinary and invalidates CDN cache."""
+    if not meta or not meta.get("publicId"):
+        return False
+    if DEMO:
+        return True
+    if not _cloudinary_configured():
+        return False
+
+    _configure_cloudinary()
+    import cloudinary.uploader
+
+    try:
+        res = cloudinary.uploader.destroy(
+            meta["publicId"],
+            resource_type=meta.get("resourceType", "image"),
+            type=meta.get("deliveryType", "authenticated"),
+            invalidate=True,
+        )
+        return res.get("result") in ("ok", "not found")
+    except Exception:
+        return False
 
 
 def _signed_download_url(meta: Optional[dict], expires_in: int = 3600, attachment: bool = False) -> Optional[str]:
@@ -259,8 +330,13 @@ def _serialize_profile(profile: Optional[dict]) -> Optional[dict]:
         doc["kycDocumentUrl"] = _signed_download_url(kyc_meta) or doc.get("kycDocumentUrl")
         doc["kycFileName"] = kyc_meta.get("fileName")
         doc["hasKycDocument"] = True
+        doc["kycStatus"] = doc.get("kycStatus") or "uploaded"
     else:
+        doc["kycDocumentUrl"] = doc.get("kycDocumentUrl")
+        doc["kycFileName"] = None
         doc["hasKycDocument"] = bool(doc.get("kycDocumentUrl"))
+        doc["kycStatus"] = doc.get("kycStatus") or ("uploaded" if doc["hasKycDocument"] else "none")
+    doc["kycPurgedAt"] = doc.get("kycPurgedAt")
     return doc
 
 
@@ -285,10 +361,21 @@ def _serialize_order(order: Optional[dict]) -> Optional[dict]:
     else:
         doc["prescriptionUrl"] = doc.get("prescriptionUrl")
         doc["hasPrescription"] = bool(doc.get("prescriptionUrl"))
+
+    amt = _parse_amount(doc.get("amount"))
+    fee, payout = _calc_settlement_split(doc.get("type", ""), amt)
+    doc["paymentStatus"] = doc.get("paymentStatus") or "unpaid"
+    doc["paymentMethod"] = doc.get("paymentMethod")
+    doc["transactionId"] = doc.get("transactionId")
+    doc["paidAt"] = doc.get("paidAt")
+    doc["refundId"] = doc.get("refundId")
+    doc["refundedAt"] = doc.get("refundedAt")
+    doc["platformFee"] = doc.get("platformFee") if doc.get("platformFee") is not None else fee
+    doc["providerPayout"] = doc.get("providerPayout") if doc.get("providerPayout") is not None else payout
     return doc
 
 
-# 1. Auth & Role Dependencies
+# --- 1. Auth & Role Dependencies ---
 
 def require_auth(authorization: str = Header("")) -> dict:
     """Verifies Firebase ID token (with revocation check) and returns decoded user info + verified role."""
@@ -321,14 +408,12 @@ def require_auth(authorization: str = Header("")) -> dict:
     role = decoded.get("role")
     provider_type = decoded.get("provider_type") or decoded.get("providerType")
 
-    # Auto-promote emails listed in Render's ADMIN_EMAILS env var
     if email in ADMIN_EMAILS:
         if role != "admin":
             auth.set_custom_user_claims(uid, {"role": "admin"})
         role = "admin"
         provider_type = None
     else:
-        # Check Firestore so newly verified providers work immediately and banned users stay blocked
         user_doc = _get_doc("users", uid)
         if user_doc and user_doc.get("disabled") is True:
             raise HTTPException(403, "This account has been suspended by an administrator.")
@@ -358,7 +443,7 @@ def require_role(*allowed_roles: str):
     return checker
 
 
-# 2. Pydantic Input Models (Accept camelCase or snake_case)
+# --- 2. Pydantic Input Models (Accept camelCase or snake_case) ---
 
 class ProviderProfileIn(BaseModel):
     providerType: str = Field(validation_alias=AliasChoices("providerType", "provider_type"))
@@ -417,7 +502,19 @@ class OrderStatusUpdate(BaseModel):
     notes: Optional[str] = None
 
 
-# 3. Auth & Current User 
+class PaymentInitiateIn(BaseModel):
+    method: str = Field("upi", validation_alias=AliasChoices("method", "paymentMethod", "payment_method"))
+
+
+class PaymentVerifyIn(BaseModel):
+    paymentOrderId: str = Field(validation_alias=AliasChoices("paymentOrderId", "payment_order_id"))
+    signature: str
+    method: str = Field("upi", validation_alias=AliasChoices("method", "paymentMethod", "payment_method"))
+    payerRef: Optional[str] = Field(None, validation_alias=AliasChoices("payerRef", "payer_ref", "upiId", "upi_id"))
+    simulateFailure: bool = Field(False, validation_alias=AliasChoices("simulateFailure", "simulate_failure"))
+
+
+# --- 3. Auth & Current User ---
 
 @router.get("/me")
 def get_me(user: dict = Depends(require_auth)):
@@ -459,7 +556,7 @@ def get_me(user: dict = Depends(require_auth)):
     }
 
 
-# 4. Provider Portal Endpoints 
+# --- 4. Provider Portal Endpoints ---
 
 @router.post("/providers/me", status_code=201)
 def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(require_auth)):
@@ -475,6 +572,7 @@ def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(requir
         or body.displayName.strip()
     )
 
+    has_existing_doc = bool(existing.get("kycDocument") or body.kycDocumentUrl or existing.get("kycDocumentUrl"))
     profile = {
         "id": uid,
         "ownerUid": uid,
@@ -487,7 +585,9 @@ def submit_provider_profile(body: ProviderProfileIn, user: dict = Depends(requir
         "licenseNumber": body.licenseNumber.strip(),
         "kycDocumentUrl": body.kycDocumentUrl or existing.get("kycDocumentUrl"),
         "kycDocument": existing.get("kycDocument"),
-        "status": "pending",  # Always reset to pending on new submission
+        "kycStatus": "uploaded" if has_existing_doc else "none",
+        "kycPurgedAt": None,
+        "status": "pending",
         "submittedAt": _now(),
         "verifiedAt": None,
         "rejectionReason": None,
@@ -518,6 +618,8 @@ async def upload_provider_kyc(
     updated = _set_doc("provider_profiles", uid, {
         **profile,
         "kycDocument": doc_meta,
+        "kycStatus": "uploaded",
+        "kycPurgedAt": None,
     }, merge=False)
     return _serialize_profile(updated)
 
@@ -532,7 +634,11 @@ def get_provider_kyc_url(
         raise HTTPException(403, "Only the owning provider or an admin can access KYC documents.")
 
     profile = _get_doc("provider_profiles", provider_id)
-    if not profile or not profile.get("kycDocument"):
+    if not profile:
+        raise HTTPException(404, "Provider profile not found.")
+    if not profile.get("kycDocument"):
+        if profile.get("kycStatus") in ("verified_and_purged", "purged"):
+            raise HTTPException(404, "KYC document was permanently purged after verification for security.")
         raise HTTPException(404, "No KYC document uploaded for this provider.")
 
     meta = profile["kycDocument"]
@@ -636,13 +742,25 @@ def update_provider_order_status(
             f"Invalid status '{body.status}'. Allowed: {', '.join(sorted(VALID_ORDER_STATUSES))}",
         )
 
+    timestamp = _now()
     updated = {
         **order,
         "status": new_status,
-        "updatedAt": _now(),
+        "updatedAt": timestamp,
     }
     if body.notes is not None:
         updated["notes"] = body.notes.strip()
+
+    # Mark COD orders as paid when the provider completes fulfillment
+    if new_status == "completed" and order.get("paymentStatus") == "cod_pending":
+        updated["paymentStatus"] = "paid"
+        updated["paidAt"] = timestamp
+
+    # Auto-refund paid orders if rejected by provider
+    if new_status == "rejected" and order.get("paymentStatus") == "paid":
+        updated["paymentStatus"] = "refunded"
+        updated["refundId"] = f"RFND-{uuid.uuid4().hex[:10].upper()}"
+        updated["refundedAt"] = timestamp
 
     saved = _set_doc("orders", order_id, updated, merge=False)
     return _serialize_order(saved)
@@ -669,7 +787,7 @@ async def upload_order_report(
     return _serialize_order(updated)
 
 
-# 5. Patient Marketplace & Orders Endpoints
+# --- 5. Patient Marketplace, Orders & Sandbox Payments ---
 
 @router.get("/marketplace/listings")
 def browse_marketplace_listings(
@@ -699,26 +817,29 @@ def create_order(body: OrderCreate, user: dict = Depends(require_auth)):
 
     provider_id = body.providerId.strip()
     service_title = body.serviceTitle.strip()
-    amount = body.amount
+    amount: Any = body.amount
+    order_type = body.type.strip().lower()
 
-    # Auto-fill missing details if a valid serviceId was passed
+    # Server-side price lock: always enforce authoritative provider & price when serviceId is used
     if body.serviceId:
         listing = _get_doc("service_listings", body.serviceId)
         if not listing or not listing.get("active"):
             raise HTTPException(404, "Selected service listing is unavailable")
-        provider_id = provider_id or listing.get("providerId", "")
+        provider_id = listing.get("providerId", "")
         service_title = service_title or listing.get("title", "")
-        if amount == "":
-            amount = listing.get("price", "")
+        amount = listing.get("price", "")
 
     if not provider_id:
         raise HTTPException(400, "providerId (or a valid serviceId) is required")
+
+    amount_num = _parse_amount(amount)
+    platform_fee, provider_payout = _calc_settlement_split(order_type, amount_num)
 
     order_id = uuid.uuid4().hex
     timestamp = _now()
     order = {
         "id": order_id,
-        "type": body.type.strip().lower(),
+        "type": order_type,
         "patientUid": uid,
         "patientName": body.patientName.strip() or user_doc.get("name") or user.get("name") or "Patient",
         "patientPhone": body.patientPhone.strip() or user_doc.get("phone") or user.get("phone") or "",
@@ -726,7 +847,16 @@ def create_order(body: OrderCreate, user: dict = Depends(require_auth)):
         "serviceId": body.serviceId or "",
         "serviceTitle": service_title,
         "status": "pending",
-        "amount": str(amount) if amount != "" else "",
+        "amount": str(amount) if amount != "" else "0",
+        "platformFee": platform_fee,
+        "providerPayout": provider_payout,
+        "paymentStatus": "unpaid",
+        "paymentMethod": None,
+        "paymentOrderId": None,
+        "transactionId": None,
+        "paidAt": None,
+        "refundId": None,
+        "refundedAt": None,
         "notes": body.notes.strip(),
         "createdAt": timestamp,
         "updatedAt": timestamp,
@@ -750,10 +880,172 @@ def cancel_my_order(order_id: str, user: dict = Depends(require_auth)):
     if order.get("status") in ("completed", "cancelled"):
         raise HTTPException(400, f"Cannot cancel an order that is already {order.get('status')}")
 
-    saved = _set_doc("orders", order_id, {
+    timestamp = _now()
+    updates = {
         **order,
         "status": "cancelled",
-        "updatedAt": _now(),
+        "updatedAt": timestamp,
+    }
+
+    # Auto-refund sandbox online payments on cancellation
+    if order.get("paymentStatus") == "paid":
+        refund_id = f"RFND-{uuid.uuid4().hex[:10].upper()}"
+        updates["paymentStatus"] = "refunded"
+        updates["refundId"] = refund_id
+        updates["refundedAt"] = timestamp
+        _set_doc("payment_transactions", refund_id, {
+            "id": refund_id,
+            "orderId": order_id,
+            "patientUid": user["uid"],
+            "providerId": order.get("providerId", ""),
+            "type": "refund",
+            "method": order.get("paymentMethod"),
+            "amount": _parse_amount(order.get("amount")),
+            "status": "refunded",
+            "createdAt": timestamp,
+        }, merge=False)
+    elif order.get("paymentStatus") in ("cod_pending", "pending_verification"):
+        updates["paymentStatus"] = "cancelled"
+
+    saved = _set_doc("orders", order_id, updates, merge=False)
+    return _serialize_order(saved)
+
+
+@router.post("/orders/{order_id}/payment/initiate", status_code=201)
+def initiate_order_payment(
+    order_id: str,
+    body: Optional[PaymentInitiateIn] = None,
+    user: dict = Depends(require_auth),
+):
+    order = _get_doc("orders", order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.get("patientUid") != user["uid"] and user["role"] != "admin":
+        raise HTTPException(403, "You can only pay for your own orders.")
+    if order.get("status") in ("cancelled", "rejected"):
+        raise HTTPException(400, f"Cannot pay for a {order.get('status')} order.")
+    if order.get("paymentStatus") == "paid":
+        raise HTTPException(400, "This order is already paid.")
+
+    method = ((body.method if body else "upi") or "upi").strip().lower()
+    if method not in VALID_PAYMENT_METHODS:
+        raise HTTPException(400, f"Invalid payment method '{method}'. Allowed: upi, card, cod.")
+
+    amount_inr = _parse_amount(order.get("amount"))
+    amount_paise = int(round(amount_inr * 100))
+    platform_fee, provider_payout = _calc_settlement_split(order.get("type", ""), amount_inr)
+
+    payment_order_id = f"payord_{uuid.uuid4().hex[:14]}"
+    signature = _make_payment_signature(order_id, payment_order_id, amount_paise)
+    timestamp = _now()
+
+    _set_doc("orders", order_id, {
+        **order,
+        "paymentOrderId": payment_order_id,
+        "paymentMethod": method,
+        "paymentStatus": "pending_verification",
+        "platformFee": platform_fee,
+        "providerPayout": provider_payout,
+        "updatedAt": timestamp,
+    }, merge=False)
+
+    return {
+        "orderId": order_id,
+        "paymentOrderId": payment_order_id,
+        "amount": amount_inr,
+        "amountPaise": amount_paise,
+        "currency": "INR",
+        "method": method,
+        "signature": signature,
+        "platformFee": platform_fee,
+        "providerPayout": provider_payout,
+        "isZeroCommissionEmergency": (order.get("type") or "").lower() == "ambulance",
+        "sandboxMode": True,
+        "settlementNote": (
+            "Sandbox mode: in production, online payments route through an RBI-regulated "
+            "Payment Aggregator escrow account and settle to the verified provider."
+        ),
+    }
+
+
+@router.post("/orders/{order_id}/payment/verify")
+def verify_order_payment(
+    order_id: str,
+    body: PaymentVerifyIn,
+    user: dict = Depends(require_auth),
+):
+    order = _get_doc("orders", order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.get("patientUid") != user["uid"] and user["role"] != "admin":
+        raise HTTPException(403, "You can only verify payments for your own orders.")
+    if order.get("status") in ("cancelled", "rejected"):
+        raise HTTPException(400, f"Cannot verify payment for a {order.get('status')} order.")
+    if order.get("paymentStatus") == "paid":
+        return _serialize_order(order)
+
+    if not order.get("paymentOrderId") or order.get("paymentOrderId") != body.paymentOrderId:
+        raise HTTPException(400, "Payment order ID mismatch. Please initiate payment again.")
+
+    method = (body.method or order.get("paymentMethod") or "upi").strip().lower()
+    if method not in VALID_PAYMENT_METHODS:
+        raise HTTPException(400, f"Invalid payment method '{method}'. Allowed: upi, card, cod.")
+
+    amount_inr = _parse_amount(order.get("amount"))
+    amount_paise = int(round(amount_inr * 100))
+    expected_sig = _make_payment_signature(order_id, body.paymentOrderId, amount_paise)
+    if not hmac.compare_digest(expected_sig, (body.signature or "").strip()):
+        raise HTTPException(400, "Invalid payment signature. Verification rejected.")
+
+    timestamp = _now()
+    platform_fee, provider_payout = _calc_settlement_split(order.get("type", ""), amount_inr)
+
+    if body.simulateFailure:
+        _set_doc("orders", order_id, {
+            **order,
+            "paymentStatus": "failed",
+            "paymentMethod": method,
+            "updatedAt": timestamp,
+        }, merge=False)
+        raise HTTPException(402, "Sandbox payment declined (simulated failure). Please retry or choose another method.")
+
+    if method == "cod":
+        tx_id = f"COD-{uuid.uuid4().hex[:10].upper()}"
+        new_pay_status = "cod_pending"
+        paid_at = None
+    else:
+        tx_id = f"MTX-{uuid.uuid4().hex[:10].upper()}"
+        new_pay_status = "paid"
+        paid_at = timestamp
+
+    _set_doc("payment_transactions", tx_id, {
+        "id": tx_id,
+        "orderId": order_id,
+        "paymentOrderId": body.paymentOrderId,
+        "patientUid": user["uid"],
+        "providerId": order.get("providerId", ""),
+        "orderType": order.get("type", ""),
+        "type": "charge",
+        "method": method,
+        "payerRef": (body.payerRef or "").strip() or None,
+        "amount": amount_inr,
+        "platformFee": platform_fee,
+        "providerPayout": provider_payout,
+        "status": new_pay_status,
+        "sandboxMode": True,
+        "createdAt": timestamp,
+    }, merge=False)
+
+    saved = _set_doc("orders", order_id, {
+        **order,
+        "paymentStatus": new_pay_status,
+        "paymentMethod": method,
+        "transactionId": tx_id,
+        "payerRef": (body.payerRef or "").strip() or None,
+        "platformFee": platform_fee,
+        "providerPayout": provider_payout,
+        "paidAt": paid_at,
+        "updatedAt": timestamp,
     }, merge=False)
     return _serialize_order(saved)
 
@@ -843,7 +1135,7 @@ def get_order_prescription_url(
     }
 
 
-# 6. Admin Panel Endpoints
+# --- 6. Admin Panel Endpoints ---
 
 @router.get("/admin/providers")
 def admin_list_providers(
@@ -864,11 +1156,21 @@ def admin_verify_provider(provider_id: str, admin: dict = Depends(require_role("
         raise HTTPException(404, "Provider profile not found")
 
     timestamp = _now()
+
+    # Auto-purge sensitive KYC document from Cloudinary & Firestore immediately on verification
+    had_kyc = bool(profile.get("kycDocument") or profile.get("kycDocumentUrl"))
+    if profile.get("kycDocument"):
+        _destroy_private_file(profile["kycDocument"])
+
     updated_profile = _set_doc("provider_profiles", provider_id, {
         **profile,
         "status": "verified",
         "verifiedAt": timestamp,
         "rejectionReason": None,
+        "kycDocument": None,
+        "kycDocumentUrl": None,
+        "kycStatus": "verified_and_purged" if had_kyc else "none",
+        "kycPurgedAt": timestamp if had_kyc else profile.get("kycPurgedAt"),
     }, merge=False)
 
     # Update role to "provider" (skip downgrading if the target account is an admin)
@@ -897,14 +1199,44 @@ def admin_verify_provider(provider_id: str, admin: dict = Depends(require_role("
             except auth.UserNotFoundError:
                 pass
 
+    purge_note = " & auto-purged KYC document" if had_kyc else ""
     _write_audit_log(
         actor_uid=admin["uid"],
         action="VERIFY_PROVIDER",
         target_type="provider_profile",
         target_id=provider_id,
-        details=f"Verified {profile.get('displayName')} ({profile.get('providerType')})",
+        details=f"Verified {profile.get('displayName')} ({profile.get('providerType')}){purge_note}",
     )
     return _serialize_profile(updated_profile)
+
+
+@router.delete("/admin/providers/{provider_id}/kyc")
+def admin_purge_provider_kyc(provider_id: str, admin: dict = Depends(require_role("admin"))):
+    profile = _get_doc("provider_profiles", provider_id)
+    if not profile:
+        raise HTTPException(404, "Provider profile not found")
+
+    if profile.get("kycDocument"):
+        _destroy_private_file(profile["kycDocument"])
+
+    timestamp = _now()
+    new_kyc_status = "verified_and_purged" if profile.get("status") == "verified" else "purged"
+    updated = _set_doc("provider_profiles", provider_id, {
+        **profile,
+        "kycDocument": None,
+        "kycDocumentUrl": None,
+        "kycStatus": new_kyc_status,
+        "kycPurgedAt": timestamp,
+    }, merge=False)
+
+    _write_audit_log(
+        actor_uid=admin["uid"],
+        action="PURGE_PROVIDER_KYC",
+        target_type="provider_profile",
+        target_id=provider_id,
+        details=f"Manually purged KYC document for {profile.get('displayName')}",
+    )
+    return _serialize_profile(updated)
 
 
 @router.post("/admin/providers/{provider_id}/reject")
@@ -984,7 +1316,6 @@ def admin_ban_user(
         "bannedAt": timestamp,
     }, merge=False)
 
-    # Hide any active marketplace listings owned by the banned user
     deactivated_listings = 0
     for listing in _list_docs("service_listings"):
         if listing.get("providerId") == user_id and listing.get("active") is True:
@@ -1048,6 +1379,11 @@ def admin_delete_user(user_id: str, admin: dict = Depends(require_role("admin"))
     if target_email in ADMIN_EMAILS:
         raise HTTPException(403, "Remove this email from Render's ADMIN_EMAILS before deleting it.")
 
+    # Clean up any stored Cloudinary KYC file before deleting profile
+    profile = _get_doc("provider_profiles", user_id)
+    if profile and profile.get("kycDocument"):
+        _destroy_private_file(profile["kycDocument"])
+
     if not DEMO:
         from firebase_admin import auth
         try:
@@ -1086,9 +1422,29 @@ def admin_operations_summary(admin: dict = Depends(require_role("admin"))):
     orders = _list_docs("orders")
 
     orders_by_status: Dict[str, int] = {}
+    gross_volume = 0.0
+    platform_revenue = 0.0
+    provider_payouts = 0.0
+    paid_count = 0
+    cod_count = 0
+    refunded_count = 0
+
     for o in orders:
         st = o.get("status") or "pending"
         orders_by_status[st] = orders_by_status.get(st, 0) + 1
+
+        pst = o.get("paymentStatus") or "unpaid"
+        if pst == "paid":
+            paid_count += 1
+            amt = _parse_amount(o.get("amount"))
+            fee, payout = _calc_settlement_split(o.get("type", ""), amt)
+            gross_volume += amt
+            platform_revenue += o.get("platformFee") if o.get("platformFee") is not None else fee
+            provider_payouts += o.get("providerPayout") if o.get("providerPayout") is not None else payout
+        elif pst == "cod_pending":
+            cod_count += 1
+        elif pst == "refunded":
+            refunded_count += 1
 
     active_orders = [o for o in orders if o.get("status") in ("pending", "accepted", "in_progress", "ready")]
     recent_orders = [
@@ -1107,6 +1463,12 @@ def admin_operations_summary(admin: dict = Depends(require_role("admin"))):
         "totalOrders": len(orders),
         "activeOrdersCount": len(active_orders),
         "ordersByStatus": orders_by_status,
+        "paidOrdersCount": paid_count,
+        "codOrdersCount": cod_count,
+        "refundedOrdersCount": refunded_count,
+        "grossVolumeInr": round(gross_volume, 2),
+        "platformRevenueInr": round(platform_revenue, 2),
+        "providerPayoutsInr": round(provider_payouts, 2),
         "recentOrders": recent_orders,
     }
 
