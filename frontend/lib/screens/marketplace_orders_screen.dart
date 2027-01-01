@@ -5,6 +5,7 @@ import '../models/marketplace_models.dart';
 import '../services/api_service.dart';
 import '../state/marketplace_controller.dart';
 import '../widgets/document_helper.dart';
+import '../widgets/payment_widgets.dart';
 
 class MarketplaceOrdersScreen extends StatefulWidget {
   const MarketplaceOrdersScreen({super.key});
@@ -149,7 +150,9 @@ class _MarketplaceOrdersScreenState extends State<MarketplaceOrdersScreen> {
                                   ]),
                                   const SizedBox(height: 4),
                                   Text('Amount: ${o.amount.isEmpty ? '-' : o.amount} • ${o.type}', style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
-                                  if (o.notes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(o.notes, style: const TextStyle(color: AppColors.muted, fontSize: 11.5))),
+                                  const SizedBox(height: 8),
+                                  PaymentStatusBadge(order: o),
+                                  if (o.notes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(o.notes, style: const TextStyle(color: AppColors.muted, fontSize: 11.5))),
                                   if (o.hasReport || o.hasPrescription) ...[
                                     const SizedBox(height: 8),
                                     Wrap(
@@ -250,8 +253,66 @@ class _MarketplaceOrdersScreenState extends State<MarketplaceOrdersScreen> {
                                       ],
                                     ),
                                   ],
-                                  if (canCancel)
-                                    Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => _cancel(o.id), style: TextButton.styleFrom(foregroundColor: AppColors.danger), child: const Text('Cancel order'))),
+                                  if (canCancel ||
+                                      ((o.paymentStatus == 'unpaid' ||
+                                              o.paymentStatus == 'failed' ||
+                                              o.paymentStatus == 'pending_verification') &&
+                                          o.status != 'cancelled' &&
+                                          o.status != 'rejected')) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        if ((o.paymentStatus == 'unpaid' ||
+                                                o.paymentStatus == 'failed' ||
+                                                o.paymentStatus == 'pending_verification') &&
+                                            o.status != 'cancelled' &&
+                                            o.status != 'rejected') ...[
+                                          FilledButton.icon(
+                                            key: Key('patient-pay-now-${o.id}'),
+                                            onPressed: () async {
+                                              await showSandboxCheckoutSheet(
+                                                context,
+                                                order: o,
+                                              );
+                                              if (mounted) _load();
+                                            },
+                                            icon: const Icon(
+                                              Icons.payments_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              o.type.toLowerCase() == 'ambulance'
+                                                  ? 'Pay Online Now'
+                                                  : 'Pay Now',
+                                            ),
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: AppColors.deepTeal,
+                                              foregroundColor: Colors.white,
+                                              visualDensity: VisualDensity.compact,
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 8,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        if (canCancel)
+                                          TextButton(
+                                            onPressed: () => _cancel(o.id),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: AppColors.danger,
+                                            ),
+                                            child: const Text('Cancel order'),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ]),
                               ),
                             );

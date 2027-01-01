@@ -408,6 +408,34 @@ class MarketplaceController extends ChangeNotifier {
     return updated;
   }
 
+  Future<PaymentInitiateResponse> initiateOrderPayment(
+    String orderId, {
+    required String method,
+  }) =>
+      _repository.initiateOrderPayment(orderId, method: method);
+
+  Future<OrderItem> verifyOrderPayment(
+    String orderId, {
+    required String paymentOrderId,
+    required String signature,
+    required String method,
+    String? payerRef,
+    bool simulateFailure = false,
+  }) async {
+    final updated = await _repository.verifyOrderPayment(
+      orderId,
+      paymentOrderId: paymentOrderId,
+      signature: signature,
+      method: method,
+      payerRef: payerRef,
+      simulateFailure: simulateFailure,
+    );
+    _myOrders = _myOrders.map((o) => o.id == orderId ? updated : o).toList();
+    _orders = _orders.map((o) => o.id == orderId ? updated : o).toList();
+    notifyListeners();
+    return updated;
+  }
+
   // Admin
   Future<void> loadAdminProviders({String? status}) async {
     final items = await _repository.getAdminProviders(status: status);
@@ -461,6 +489,13 @@ class MarketplaceController extends ChangeNotifier {
     final updated = await _repository.rejectProvider(providerId, rejectionReason: reason);
     _providers = _providers.map((p) => p.id == providerId ? updated : p).toList();
     notifyListeners();
+  }
+
+  Future<ProviderProfile> purgeProviderKyc(String providerId) async {
+    final updated = await _repository.purgeProviderKyc(providerId);
+    _providers = _providers.map((p) => p.id == providerId ? updated : p).toList();
+    notifyListeners();
+    return updated;
   }
 
   // Phase 4: Document uploads & signed document links

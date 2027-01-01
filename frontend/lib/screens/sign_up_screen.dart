@@ -100,7 +100,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     unawaited(() async {
       try {
         await http
-            .get(Uri.parse('${ApiService.baseUrl}/docs'))
+            .get(Uri.parse('${ApiService.baseUrl}/health'))
             .timeout(const Duration(seconds: 5));
       } catch (_) {}
     }());

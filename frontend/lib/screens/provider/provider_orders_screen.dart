@@ -5,6 +5,7 @@ import '../../models/marketplace_models.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import '../../widgets/document_helper.dart';
+import '../../widgets/payment_widgets.dart';
 
 class ProviderOrdersScreen extends StatefulWidget {
   const ProviderOrdersScreen({super.key});
@@ -160,6 +161,8 @@ class _ProviderOrdersScreenState extends State<ProviderOrdersScreen> {
                                 '${order.patientName} • ${order.patientPhone}\nStatus: ${order.status}${order.notes.isNotEmpty ? '\nNotes: ${order.notes}' : ''}',
                                 style: const TextStyle(color: AppColors.mutedNavy, height: 1.35),
                               ),
+                              const SizedBox(height: 8),
+                              PaymentStatusBadge(order: order),
                             ],
                           ),
                         ),

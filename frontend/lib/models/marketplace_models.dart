@@ -197,6 +197,14 @@ DateTime? _asNullableDateTime(dynamic value) {
   return null;
 }
 
+double? _asNullableDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  final raw = value.toString().replaceAll(',', '').trim();
+  if (raw.isEmpty) return null;
+  return double.tryParse(raw);
+}
+
 class ProviderProfile {
   const ProviderProfile({
     required this.id,
@@ -215,6 +223,8 @@ class ProviderProfile {
     this.kycDocumentUrl,
     this.kycFileName,
     this.hasKycDocument = false,
+    this.kycStatus,
+    this.kycPurgedAt,
   });
 
   final String id;
@@ -233,6 +243,8 @@ class ProviderProfile {
   final String? kycDocumentUrl;
   final String? kycFileName;
   final bool hasKycDocument;
+  final String? kycStatus;
+  final String? kycPurgedAt;
 
   ProviderProfile copyWith({
     String? id,
@@ -253,6 +265,8 @@ class ProviderProfile {
     String? kycDocumentUrl,
     String? kycFileName,
     bool? hasKycDocument,
+    String? kycStatus,
+    String? kycPurgedAt,
   }) {
     return ProviderProfile(
       id: id ?? this.id,
@@ -272,6 +286,8 @@ class ProviderProfile {
       kycDocumentUrl: kycDocumentUrl ?? this.kycDocumentUrl,
       kycFileName: kycFileName ?? this.kycFileName,
       hasKycDocument: hasKycDocument ?? this.hasKycDocument,
+      kycStatus: kycStatus ?? this.kycStatus,
+      kycPurgedAt: kycPurgedAt ?? this.kycPurgedAt,
     );
   }
 
@@ -292,6 +308,8 @@ class ProviderProfile {
         'kycDocumentUrl': kycDocumentUrl,
         'kycFileName': kycFileName,
         'hasKycDocument': hasKycDocument,
+        'kycStatus': kycStatus,
+        'kycPurgedAt': kycPurgedAt,
       };
 
   factory ProviderProfile.fromJson(Map<String, dynamic> json) {
@@ -312,6 +330,8 @@ class ProviderProfile {
       kycDocumentUrl: _asNullableString(json['kycDocumentUrl']),
       kycFileName: _asNullableString(json['kycFileName']),
       hasKycDocument: json['hasKycDocument'] == true,
+      kycStatus: _asNullableString(json['kycStatus']),
+      kycPurgedAt: _asNullableString(json['kycPurgedAt']),
     );
   }
 }
@@ -405,6 +425,14 @@ class OrderItem {
     this.prescriptionUrl,
     this.prescriptionFileName,
     this.hasPrescription = false,
+    this.paymentStatus = 'unpaid',
+    this.paymentMethod,
+    this.transactionId,
+    this.paidAt,
+    this.refundId,
+    this.refundedAt,
+    this.platformFee,
+    this.providerPayout,
   });
 
   final String id;
@@ -424,6 +452,14 @@ class OrderItem {
   final String? prescriptionUrl;
   final String? prescriptionFileName;
   final bool hasPrescription;
+  final String paymentStatus;
+  final String? paymentMethod;
+  final String? transactionId;
+  final String? paidAt;
+  final String? refundId;
+  final String? refundedAt;
+  final double? platformFee;
+  final double? providerPayout;
 
   OrderItem copyWith({
     String? status,
@@ -433,6 +469,14 @@ class OrderItem {
     String? prescriptionUrl,
     String? prescriptionFileName,
     bool? hasPrescription,
+    String? paymentStatus,
+    String? paymentMethod,
+    String? transactionId,
+    String? paidAt,
+    String? refundId,
+    String? refundedAt,
+    double? platformFee,
+    double? providerPayout,
   }) {
     return OrderItem(
       id: id,
@@ -452,6 +496,14 @@ class OrderItem {
       prescriptionUrl: prescriptionUrl ?? this.prescriptionUrl,
       prescriptionFileName: prescriptionFileName ?? this.prescriptionFileName,
       hasPrescription: hasPrescription ?? this.hasPrescription,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      transactionId: transactionId ?? this.transactionId,
+      paidAt: paidAt ?? this.paidAt,
+      refundId: refundId ?? this.refundId,
+      refundedAt: refundedAt ?? this.refundedAt,
+      platformFee: platformFee ?? this.platformFee,
+      providerPayout: providerPayout ?? this.providerPayout,
     );
   }
 
@@ -473,9 +525,18 @@ class OrderItem {
         'prescriptionUrl': prescriptionUrl,
         'prescriptionFileName': prescriptionFileName,
         'hasPrescription': hasPrescription,
+        'paymentStatus': paymentStatus,
+        'paymentMethod': paymentMethod,
+        'transactionId': transactionId,
+        'paidAt': paidAt,
+        'refundId': refundId,
+        'refundedAt': refundedAt,
+        'platformFee': platformFee,
+        'providerPayout': providerPayout,
       };
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
+    final rawPayStatus = _asString(json['paymentStatus']).trim();
     return OrderItem(
       id: _asString(json['id']),
       type: _asString(json['type']),
@@ -494,6 +555,65 @@ class OrderItem {
       prescriptionUrl: _asNullableString(json['prescriptionUrl']),
       prescriptionFileName: _asNullableString(json['prescriptionFileName']),
       hasPrescription: json['hasPrescription'] == true,
+      paymentStatus: rawPayStatus.isEmpty ? 'unpaid' : rawPayStatus,
+      paymentMethod: _asNullableString(json['paymentMethod']),
+      transactionId: _asNullableString(json['transactionId']),
+      paidAt: _asNullableString(json['paidAt']),
+      refundId: _asNullableString(json['refundId']),
+      refundedAt: _asNullableString(json['refundedAt']),
+      platformFee: _asNullableDouble(json['platformFee']),
+      providerPayout: _asNullableDouble(json['providerPayout']),
+    );
+  }
+}
+
+class PaymentInitiateResponse {
+  const PaymentInitiateResponse({
+    required this.orderId,
+    required this.paymentOrderId,
+    required this.amount,
+    required this.amountPaise,
+    required this.currency,
+    required this.method,
+    required this.signature,
+    required this.platformFee,
+    required this.providerPayout,
+    this.isZeroCommissionEmergency = false,
+    this.sandboxMode = true,
+    this.settlementNote,
+  });
+
+  final String orderId;
+  final String paymentOrderId;
+  final double amount;
+  final int amountPaise;
+  final String currency;
+  final String method;
+  final String signature;
+  final double platformFee;
+  final double providerPayout;
+  final bool isZeroCommissionEmergency;
+  final bool sandboxMode;
+  final String? settlementNote;
+
+  factory PaymentInitiateResponse.fromJson(Map<String, dynamic> json) {
+    return PaymentInitiateResponse(
+      orderId: _asString(json['orderId']),
+      paymentOrderId: _asString(json['paymentOrderId']),
+      amount: _asNullableDouble(json['amount']) ?? 0.0,
+      amountPaise: int.tryParse(_asString(json['amountPaise'])) ?? 0,
+      currency: _asString(json['currency']).isEmpty
+          ? 'INR'
+          : _asString(json['currency']),
+      method: _asString(json['method']).isEmpty
+          ? 'upi'
+          : _asString(json['method']),
+      signature: _asString(json['signature']),
+      platformFee: _asNullableDouble(json['platformFee']) ?? 0.0,
+      providerPayout: _asNullableDouble(json['providerPayout']) ?? 0.0,
+      isZeroCommissionEmergency: json['isZeroCommissionEmergency'] == true,
+      sandboxMode: json['sandboxMode'] != false,
+      settlementNote: _asNullableString(json['settlementNote']),
     );
   }
 }
@@ -618,6 +738,12 @@ class AdminOperationsSummary {
     required this.activeOrdersCount,
     required this.ordersByStatus,
     required this.recentOrders,
+    this.paidOrdersCount = 0,
+    this.codOrdersCount = 0,
+    this.refundedOrdersCount = 0,
+    this.grossVolumeInr = 0.0,
+    this.platformRevenueInr = 0.0,
+    this.providerPayoutsInr = 0.0,
   });
 
   final int totalUsers;
@@ -631,6 +757,12 @@ class AdminOperationsSummary {
   final int activeOrdersCount;
   final Map<String, int> ordersByStatus;
   final List<OrderItem> recentOrders;
+  final int paidOrdersCount;
+  final int codOrdersCount;
+  final int refundedOrdersCount;
+  final double grossVolumeInr;
+  final double platformRevenueInr;
+  final double providerPayoutsInr;
 
   factory AdminOperationsSummary.fromJson(Map<String, dynamic> json) {
     final rawOrdersByStatus = json['ordersByStatus'];
@@ -661,6 +793,12 @@ class AdminOperationsSummary {
       activeOrdersCount: asInt(json['activeOrdersCount']),
       ordersByStatus: ordersByStatus,
       recentOrders: recentOrders,
+      paidOrdersCount: asInt(json['paidOrdersCount']),
+      codOrdersCount: asInt(json['codOrdersCount']),
+      refundedOrdersCount: asInt(json['refundedOrdersCount']),
+      grossVolumeInr: _asNullableDouble(json['grossVolumeInr']) ?? 0.0,
+      platformRevenueInr: _asNullableDouble(json['platformRevenueInr']) ?? 0.0,
+      providerPayoutsInr: _asNullableDouble(json['providerPayoutsInr']) ?? 0.0,
     );
   }
 }

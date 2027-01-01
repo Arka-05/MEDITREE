@@ -86,7 +86,9 @@ class ApiService {
     }
 
     String message = 'Request failed (${response.statusCode})';
-    if (response.statusCode >= 502 && response.statusCode <= 504) {
+    if (response.statusCode == 429) {
+      message = 'Too many requests. Please wait a moment and try again.';
+    } else if (response.statusCode >= 502 && response.statusCode <= 504) {
       message = 'The server is waking up. Please try again in a moment.';
     }
     if (data is Map<String, dynamic>) {
@@ -370,6 +372,32 @@ class ApiService {
       _post('/api/orders', body);
   static Future<List<Map<String, dynamic>>> getMyOrders() => _getList('/api/orders/me');
   static Future<Map<String, dynamic>> cancelMyOrder(String orderId) => _patch('/api/orders/$orderId/cancel');
+
+  static Future<Map<String, dynamic>> initiateOrderPayment(
+    String orderId, {
+    required String method,
+  }) =>
+      _post('/api/orders/$orderId/payment/initiate', {'method': method});
+
+  static Future<Map<String, dynamic>> verifyOrderPayment(
+    String orderId, {
+    required String paymentOrderId,
+    required String signature,
+    required String method,
+    String? payerRef,
+    bool simulateFailure = false,
+  }) =>
+      _post('/api/orders/$orderId/payment/verify', {
+        'paymentOrderId': paymentOrderId,
+        'signature': signature,
+        'method': method,
+        if (payerRef != null && payerRef.trim().isNotEmpty)
+          'payerRef': payerRef.trim(),
+        'simulateFailure': simulateFailure,
+      });
+
+  static Future<Map<String, dynamic>> purgeProviderKyc(String providerId) =>
+      deleteJson('/api/admin/providers/$providerId/kyc');
 
   static Future<List<Map<String, dynamic>>> getAdminProviders({String? status}) {
     final query = (status != null && status.isNotEmpty) ? '?status=${Uri.encodeQueryComponent(status)}' : '';

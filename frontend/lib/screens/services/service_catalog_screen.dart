@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/document_helper.dart';
+import '../../widgets/payment_widgets.dart';
 import '../../widgets/gradient_icon.dart';
 import '../../widgets/nearby_care_map.dart';
 import '../../widgets/section_header.dart';
@@ -182,10 +183,22 @@ class _ServiceCatalogScreenState extends State<ServiceCatalogScreen> {
               SnackBar(content: Text('Order placed, but prescription upload failed: $msg')),
             );
         }
+        if (mounted) {
+          await showSandboxCheckoutSheet(
+            context,
+            order: created,
+            isPostOrder: true,
+          );
+        }
         return;
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed.')));
+      await showSandboxCheckoutSheet(
+        context,
+        order: created,
+        isPostOrder: true,
+      );
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', '');

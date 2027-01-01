@@ -71,6 +71,38 @@ class MarketplaceRepository {
     return OrderItem.fromJson(data);
   }
 
+  Future<PaymentInitiateResponse> initiateOrderPayment(
+    String orderId, {
+    required String method,
+  }) async {
+    final data = await ApiService.initiateOrderPayment(orderId, method: method);
+    return PaymentInitiateResponse.fromJson(data);
+  }
+
+  Future<OrderItem> verifyOrderPayment(
+    String orderId, {
+    required String paymentOrderId,
+    required String signature,
+    required String method,
+    String? payerRef,
+    bool simulateFailure = false,
+  }) async {
+    final data = await ApiService.verifyOrderPayment(
+      orderId,
+      paymentOrderId: paymentOrderId,
+      signature: signature,
+      method: method,
+      payerRef: payerRef,
+      simulateFailure: simulateFailure,
+    );
+    return OrderItem.fromJson(data);
+  }
+
+  Future<ProviderProfile> purgeProviderKyc(String providerId) async {
+    final data = await ApiService.purgeProviderKyc(providerId);
+    return ProviderProfile.fromJson(data);
+  }
+
   Future<List<ProviderProfile>> getAdminProviders({String? status}) async {
     final data = await ApiService.getAdminProviders(status: status);
     return data.map(ProviderProfile.fromJson).toList();

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
+import '../../widgets/payment_widgets.dart';
 
 class AdminOperationsScreen extends StatefulWidget {
   const AdminOperationsScreen({super.key});
@@ -54,6 +55,17 @@ class _AdminOperationsScreenState extends State<AdminOperationsScreen> {
               _metric('Active orders', op.activeOrdersCount),
             ]),
             const SizedBox(height: 16),
+            const Text('Payment Ledger (Sandbox)', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 12, runSpacing: 12, children: [
+              _textMetric('Gross Volume (₹)', formatInr(op.grossVolumeInr), accent: AppColors.deepTeal),
+              _textMetric('Provider Payouts (₹)', formatInr(op.providerPayoutsInr), accent: AppColors.emerald),
+              _textMetric('Platform Revenue (₹)', formatInr(op.platformRevenueInr), accent: AppColors.royal),
+              _metric('Paid', op.paidOrdersCount),
+              _metric('COD', op.codOrdersCount),
+              _metric('Refunded', op.refundedOrdersCount),
+            ]),
+            const SizedBox(height: 16),
             const Text('Orders by status', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
             const SizedBox(height: 8),
             if (op.ordersByStatus.isEmpty) const Text('No status data.', style: TextStyle(color: AppColors.muted)),
@@ -71,4 +83,21 @@ class _AdminOperationsScreenState extends State<AdminOperationsScreen> {
   }
 
   Widget _metric(String label, int value) => SizedBox(width: 160, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)), const SizedBox(height: 4), Text('$value', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink))]))));
+
+  Widget _textMetric(String label, String value, {Color accent = AppColors.ink}) => SizedBox(
+        width: 160,
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                const SizedBox(height: 4),
+                Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: accent)),
+              ],
+            ),
+          ),
+        ),
+      );
 }

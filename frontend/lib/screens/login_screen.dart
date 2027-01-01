@@ -59,7 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
     unawaited(() async {
       try {
         await http
-            .get(Uri.parse('${ApiService.baseUrl}/docs'))
+            .get(Uri.parse('${ApiService.baseUrl}/health'))
             .timeout(const Duration(seconds: 5));
       } catch (_) {}
     }());

@@ -12,6 +12,7 @@ import '../../services/api_service.dart';
 import '../../state/marketplace_controller.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/gradient_button.dart';
+import '../../widgets/payment_widgets.dart';
 import 'ambulance_request_screen.dart';
 
 enum AmbulanceBookingStage {
@@ -506,6 +507,11 @@ class _AmbulanceScreenState extends State<AmbulanceScreen>
       _setOrder(created, startPolling: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Ambulance request sent to provider.')),
+      );
+      await showSandboxCheckoutSheet(
+        context,
+        order: created,
+        isPostOrder: true,
       );
     } catch (error) {
       if (!mounted) return;
