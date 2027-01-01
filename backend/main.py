@@ -9,6 +9,44 @@ import json
 from fastapi import UploadFile, File, Form
 from google.genai import types
 
+from collections import defaultdict, deque
+import time
+from fastapi import Depends, HTTPException, Request
+
+# In-memory sliding-window rate limiter (zero extra pip packages)
+_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+def rate_limit(max_requests: int, window_seconds: int = 60, bucket_name: str = "default"):
+    def _checker(request: Request):
+        forwarded = request.headers.get("x-forwarded-for")
+        client_ip = (
+            forwarded.split(",")[0].strip()
+            if forwarded
+            else (request.client.host if request.client else "unknown")
+        )
+        # Key by Bearer token suffix when logged in so people on shared Wi-Fi
+        # don't trigger each other's rate limits
+        auth_header = request.headers.get("authorization", "")
+        caller_id = auth_header[-24:] if len(auth_header) > 24 else client_ip
+        key = f"{bucket_name}:{caller_id}"
+
+        now = time.monotonic()
+        timestamps = _rate_buckets[key]
+        while timestamps and now - timestamps[0] >= window_seconds:
+            timestamps.popleft()
+
+        if len(timestamps) >= max_requests:
+            retry_after = max(1, int(window_seconds - (now - timestamps[0])))
+            raise HTTPException(
+                status_code=429,
+                detail=f"Too many requests. Please wait {retry_after} seconds and try again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        timestamps.append(now)
+
+    return _checker
+    
 DEMO = os.getenv("DEMO_MODE") == "1"   # no Firebase, data kept in memory
 if not DEMO:
     import firebase_admin
@@ -262,7 +300,7 @@ def mark_read(doc_id: str, uid=Depends(user_id)):
 class ChatRequest(BaseModel):
     message: str
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(rate_limit(15, 60, "chat"))])
 def emergency_chat(req: ChatRequest, uid=Depends(user_id)):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -287,7 +325,7 @@ def emergency_chat(req: ChatRequest, uid=Depends(user_id)):
     except Exception as e:
         raise HTTPException(500, f"AI error: {str(e)}")
 
-@app.post("/analyze-prescription")
+@app.post("/analyze-prescription", dependencies=[Depends(rate_limit(5, 60, "rx"))])
 async def analyze_prescription(
     file: UploadFile = File(...),
     medicine_name: str = Form(""),
@@ -337,3 +375,7 @@ except ImportError:
     from backend.marketplace import router as marketplace_router
 
 app.include_router(marketplace_router)
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
